@@ -1,0 +1,57 @@
+name: V180 segmented chapter acceptance
+on:
+  push:
+    paths:
+      - '.github/workflows/v180-segmented-chapter.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v180-live-cross-review
+  cancel-in-progress: false
+jobs:
+  chapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          from decimal import Decimal
+          base='https://openrouter.ai/api/v1'
+          def main():
+              key=os.environ.get('OPENROUTER_API_KEY','')
+              if not key:return 'BLOCKED_KEY'
+              with urllib.request.urlopen(base+'/models',timeout=30) as r: catalog=json.load(r)['data']
+              allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
+              parts=[]
+              beats=['항구에서 민수와 지훈이 재회한다','두 사람이 오랜 이별의 이유를 이야기한다','두 사람이 항구를 걸으며 앞으로의 계획을 이야기한다','두 사람이 다시 만나기로 약속하며 헤어진다']
+              for i,beat in enumerate(beats):
+                  lo=max(850,3900-sum(map(len,parts))-2*3-1150*(3-i))
+                  hi=min(1150,4700-sum(map(len,parts))-2*3-850*(3-i))
+                  for model in ['nvidia/nemotron-3-ultra-550b-a55b:free','nvidia/nemotron-3.5-lightning:free','google/gemma-4-31b-it:free']:
+                      if model not in allowed:continue
+                      prompt=f'가상 한국어 소설의 {i+1}/4 구간을 작성하라. 성인 친구 민수와 지훈의 재회 이야기다. 이번 장면: {beat}. 공백 포함 {lo}~{hi}자. 제목과 설명 없이 새 본문만 작성하라. 앞부분을 반복하지 마라. 이전 본문:\n'+ '\n\n'.join(parts)
+                      payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':8192,'reasoning':{'enabled':False},'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
+                      req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
+                      try:
+                          with urllib.request.urlopen(req,timeout=100) as r:result=json.load(r)
+                      except urllib.error.HTTPError as e:
+                          print('SEGMENT_HTTP',i,model,e.code,flush=True)
+                          if e.code in (429,502,503):continue
+                          return 'BLOCKED_HTTP_'+str(e.code)
+                      c=result['choices'][0];t=(c['message'].get('content') or '').strip()
+                      ok=lo<=len(t)<=hi and c.get('finish_reason')=='stop' and sum('가'<=x<='힣' for x in t)>=len(t)*0.5 and t not in parts
+                      print('SEGMENT_RESULT',i,model,len(t),ok,flush=True)
+                      if ok:parts.append(t);break
+                  else:return 'BLOCKED_SEGMENT_'+str(i)
+              total=len('\n\n'.join(parts))
+              print('SEGMENT_TOTAL',total)
+              return 'PASS_SEGMENTED_LENGTH_ONLY' if 3900<=total<=4700 else 'TOTAL_MISMATCH'
+          try:status=main()
+          except Exception as e:status='BLOCKED_'+type(e).__name__
+          print('SEGMENT_REPORT',status)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(status+'\nSynthetic chapter only; semantic continuity not verified.\n')
+          PY
