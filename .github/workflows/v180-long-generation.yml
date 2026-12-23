@@ -65,12 +65,23 @@ jobs:
                       parts=saved
                       print('LONG_RESTORED',len(parts),len('\n\n'.join(parts)),flush=True)
                   except (ValueError,OSError,TypeError):print('LONG_CHECKPOINT_REJECTED',flush=True)
+              def review(parts):
+                  manuscript='\n\n'.join(parts)
+                  print('LONG_TOTAL',len(manuscript),flush=True)
+                  for reviewer in models[1:]:
+                      if reviewer not in allowed:continue
+                      prompt='다음 한국어 소설을 독립 검수하라. 인물 민수와 지훈의 항구 재회, 사건의 연속성, 반복 장면 없음, 모순 없음, 재회 약속과 작별 결말을 각각 확인하라. 모두 충족할 때만 PASS, 하나라도 부족하면 FAIL로 첫 줄에 적고 다음 줄에 구체적 근거를 한국어로 설명하라.\n'+manuscript
+                      t=ask(reviewer,prompt,2048)
+                      if t:
+                          print('LONG_REVIEW',reviewer,t[:1500],flush=True)
+                          return 'PASS_LONG_REVIEW_REPORTED' if t.splitlines()[0].strip()=='PASS' else 'BLOCKED_SEMANTIC_REVIEW'
+                  return 'BLOCKED_INDEPENDENT_REVIEW'
               for i in range(8):
                   used=len('\n\n'.join(parts))
                   remaining=4300-used-(2 if parts else 0)
                   if 3900<=used<=4700:
                       print('LONG_TOTAL',used,flush=True)
-                      return 'PASS_ADAPTIVE_SEGMENT_LENGTH_ONLY'
+                      return review(parts)
                   for model in models:
                       if model not in allowed:continue
                       cap=4700-used-(2 if parts else 0)
@@ -86,6 +97,7 @@ jobs:
                       t=ask(model,f'다음 장면을 사건과 결말을 유지하며 {max(100,min(remaining,1800))}자 내외, 최대 {cap}자로 압축하라. 문단은 2개 이하, 각 문단은 3문장 이하로 제한한다. 본문만 출력.\n'+t,2048)
                       if t and len(t)<=cap and t not in parts:
                           parts.append(t)
+                          with open('long-checkpoint.json','w') as f:json.dump(parts,f,ensure_ascii=False)
                           print('LONG_ACCEPTED_COMPRESSED',i,len(t),flush=True)
                           break
                   else:return 'BLOCKED_SEGMENT_'+str(i)
@@ -95,7 +107,7 @@ jobs:
           try: status=main()
           except Exception as e: status='BLOCKED_'+type(e).__name__
           print('LONG_REPORT',status)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(status+'\nNot a full manuscript or semantic acceptance.\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(status+'\nNot a full manuscript or author acceptance. Independent review is model-reported only.\n')
           PY
       - uses: actions/cache/save@v4
         if: always() && hashFiles('long-checkpoint.json') != ''
