@@ -12,13 +12,16 @@ concurrency:
 jobs:
   long:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
       - run: |
           python3 - <<'PY'
-          import os,json,urllib.request,urllib.error
+          import os,json,urllib.request,urllib.error,signal,time
+          def deadline(signum,frame): raise TimeoutError('absolute request deadline')
+          signal.signal(signal.SIGALRM,deadline)
+          started=time.monotonic()
           from decimal import Decimal
           base='https://openrouter.ai/api/v1'
           def main():
@@ -27,15 +30,21 @@ jobs:
               with urllib.request.urlopen(base+'/models',timeout=30) as r: catalog=json.load(r)['data']
               allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
               models=['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free']
-              def ask(model,prompt):
-                  payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':2048,'reasoning':{'enabled':False},'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
+              def ask(model,prompt,budget=2048):
+                  if time.monotonic()-started>480:return None
+                  payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':max(128,min(2048,budget)),'reasoning':{'enabled':False},'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
                   req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
                   try:
-                      with urllib.request.urlopen(req,timeout=90) as r: result=json.load(r)
+                      signal.alarm(55)
+                      with urllib.request.urlopen(req,timeout=45) as r: result=json.load(r)
                   except urllib.error.HTTPError as e:
                       print('LONG_HTTP',model,e.code,flush=True)
                       if e.code in (429,502,503):return None
                       raise
+                  except (TimeoutError,urllib.error.URLError) as e:
+                      print('LONG_TIMEOUT',model,type(e).__name__,flush=True)
+                      return None
+                  finally:signal.alarm(0)
                   c=result['choices'][0]
                   t=(c['message'].get('content') or '').strip()
                   print('LONG_RESULT',model,len(t),c.get('finish_reason'),flush=True)
@@ -53,14 +62,15 @@ jobs:
                       if model not in allowed:continue
                       cap=4700-used-(2 if parts else 0)
                       prompt=f'성인 민수와 지훈의 항구 재회 소설을 이어 작성하라. 이번 출력은 약 {max(100,min(remaining,1800))}자, 최대 {cap}자. 앞부분을 반복하지 말고 완결된 장면으로 끝내라. 남은 분량이 1800자 이하라면 두 사람이 재회를 약속하고 헤어지는 결말을 작성하라. 본문만 출력.\n이전 본문:\n'+'\n\n'.join(parts)
-                      t=ask(model,prompt)
+                      t=ask(model,prompt,max(256,int(cap*0.65)))
                       if not t:continue
                       if len(t)<=cap and t not in parts:
                           parts.append(t)
+                          with open('long-checkpoint.json','w') as f:json.dump(parts,f,ensure_ascii=False)
                           print('LONG_ACCEPTED_SEGMENT',i,len(t),flush=True)
                           break
                       # Never truncate: ask for a shorter complete replacement.
-                      t=ask(model,f'다음 장면을 사건과 결말을 유지하며 {max(100,min(remaining,1800))}자 내외, 최대 {cap}자로 압축하라. 본문만 출력.\n'+t)
+                      t=ask(model,f'다음 장면을 사건과 결말을 유지하며 {max(100,min(remaining,1800))}자 내외, 최대 {cap}자로 압축하라. 본문만 출력.\n'+t,max(128,int(cap*0.45)))
                       if t and len(t)<=cap and t not in parts:
                           parts.append(t)
                           print('LONG_ACCEPTED_COMPRESSED',i,len(t),flush=True)
@@ -74,3 +84,9 @@ jobs:
           print('LONG_REPORT',status)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(status+'\nNot a full manuscript or semantic acceptance.\n')
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: long-checkpoint
+          path: long-checkpoint.json
+          if-no-files-found: ignore
