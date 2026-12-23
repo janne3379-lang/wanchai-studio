@@ -45,7 +45,7 @@ jobs:
                       with urllib.request.urlopen(req,timeout=45) as r: result=json.load(r)
                   except urllib.error.HTTPError as e:
                       print('LONG_HTTP',model,e.code,flush=True)
-                      if e.code in (429,502,503):return None
+                      if e.code in (400,404,408,429,500,502,503,504):return None
                       raise
                   except (TimeoutError,urllib.error.URLError) as e:
                       print('LONG_TIMEOUT',model,type(e).__name__,flush=True)
@@ -74,8 +74,8 @@ jobs:
                   for model in models:
                       if model not in allowed:continue
                       cap=4700-used-(2 if parts else 0)
-                      prompt=f'성인 민수와 지훈의 항구 재회 소설을 이어 작성하라. 이번 출력은 약 {max(100,min(remaining,1800))}자, 최대 {cap}자. 앞부분을 반복하지 말고 완결된 장면으로 끝내라. 남은 분량이 1800자 이하라면 두 사람이 재회를 약속하고 헤어지는 결말을 작성하라. 본문만 출력.\n이전 본문:\n'+'\n\n'.join(parts)
-                      t=ask(model,prompt,max(256,int(cap*0.65)))
+                      prompt=f'성인 민수와 지훈의 항구 재회 소설을 이어 작성하라. 이번 출력은 약 {max(100,min(remaining,1000))}자, 최대 {cap}자. 문단은 3개 이하, 각 문단은 3문장 이하로 제한한다. 앞부분을 반복하지 말고 완결된 장면으로 끝내라. 남은 분량이 1800자 이하라면 두 사람이 재회를 약속하고 헤어지는 결말을 작성하라. 본문만 출력.\n이전 본문:\n'+'\n\n'.join(parts)
+                      t=ask(model,prompt,2048)
                       if not t:continue
                       if len(t)<=cap and t not in parts:
                           parts.append(t)
@@ -83,7 +83,7 @@ jobs:
                           print('LONG_ACCEPTED_SEGMENT',i,len(t),flush=True)
                           break
                       # Never truncate: ask for a shorter complete replacement.
-                      t=ask(model,f'다음 장면을 사건과 결말을 유지하며 {max(100,min(remaining,1800))}자 내외, 최대 {cap}자로 압축하라. 본문만 출력.\n'+t,max(128,int(cap*0.45)))
+                      t=ask(model,f'다음 장면을 사건과 결말을 유지하며 {max(100,min(remaining,1800))}자 내외, 최대 {cap}자로 압축하라. 문단은 2개 이하, 각 문단은 3문장 이하로 제한한다. 본문만 출력.\n'+t,2048)
                       if t and len(t)<=cap and t not in parts:
                           parts.append(t)
                           print('LONG_ACCEPTED_COMPRESSED',i,len(t),flush=True)
