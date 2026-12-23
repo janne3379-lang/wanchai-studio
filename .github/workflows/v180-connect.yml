@@ -1,0 +1,63 @@
+name: V180 acceptance connection fixture
+on:
+  push:
+    paths:
+      - '.github/workflows/v180-connect.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  connection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f4033f444b89b6725d7aed9707929b71ece4e928
+          persist-credentials: false
+      - name: Exercise connection UI with synthetic API responses
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          cat > acceptance.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const {pathToFileURL}=require('node:url');
+          (async()=>{
+            const browser=await chromium.launch();
+            try{
+              const page=await browser.newPage();
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              const head='a'.repeat(40),tree='b'.repeat(40),branch='work/sc2-r1-test',marker='현행 정본 · 제1화 ACTIVE_AUTHOR_VERIFIED_NO_CI 다음 SC2 R1',sample='합성 원문';
+              let invalid=false;
+              await page.route('**/*',async route=>{
+                const u=new URL(route.request().url());
+                if(u.protocol==='file:')return route.continue();
+                if(u.hostname!=='api.github.com')return route.abort();
+                const p=u.pathname.replace('/repos/janne3379-lang/WanChai-RHKP-Canon','');
+                let data;
+                if(!p)data={full_name:'janne3379-lang/WanChai-RHKP-Canon',default_branch:'main'};
+                else if(p.startsWith('/commits/'))data={sha:head,commit:{tree:{sha:tree}}};
+                else if(p.startsWith('/git/trees/'))data={truncated:false,tree:[{type:'blob',path:'sample.md'}]};
+                else if(p.startsWith('/contents/'))data={encoding:'base64',content:Buffer.from(p.endsWith('sample.md')?sample:invalid?'invalid':marker).toString('base64')};
+                else return route.fulfill({status:404,json:{}});
+                return route.fulfill({json:data,headers:{'access-control-allow-origin':'*'}});
+              });
+              await page.goto(pathToFileURL(process.cwd()+'/studio-v180.html').href);
+              await page.evaluate(b=>document.getElementById('branchpick').add(new Option(b,b,true,true)),branch);
+              await page.locator('#connect').click();
+              await page.waitForFunction(()=>!document.getElementById('connect').disabled);
+              if(!await page.evaluate(h=>head===h,head))throw Error('CONNECT_FAILED '+await page.locator('#status').innerText());
+              await page.evaluate(()=>document.getElementById('files').options[0].selected=true);
+              await page.locator('#read').click();
+              await page.waitForFunction(()=>!document.getElementById('read').disabled);
+              if(!await page.evaluate(s=>loaded.length===1&&loaded[0].text===s,sample))throw Error('READ_FAILED');
+              invalid=true;
+              await page.locator('#connect').click();
+              await page.waitForFunction(()=>!document.getElementById('connect').disabled);
+              if(!await page.evaluate(()=>head===''&&loaded.length===0))throw Error('INVALID_MARKER_ACCEPTED');
+              if(errors.length)throw Error(JSON.stringify(errors));
+              console.log('FIXTURE_CONNECT_READ_REJECT PASS; LIVE_AUTH NOT_TESTED');
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node acceptance.cjs
