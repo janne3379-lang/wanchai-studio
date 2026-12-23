@@ -1,0 +1,51 @@
+name: V180 encryption acceptance
+on:
+  push:
+    paths:
+      - '.github/workflows/v180-encryption.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  crypto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f4033f444b89b6725d7aed9707929b71ece4e928
+          persist-credentials: false
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          cat > acceptance.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const {pathToFileURL}=require('node:url');
+          (async()=>{
+            const browser=await chromium.launch();
+            try{
+              const page=await browser.newPage();
+              await page.route('**/*',r=>r.request().url().startsWith('file:')?r.continue():r.abort());
+              await page.goto(pathToFileURL(process.cwd()+'/studio-v180.html').href);
+              await page.evaluate(()=>document.getElementById('v132Test').click());
+              await page.waitForFunction(()=>!document.getElementById('v132Test').disabled);
+              if(!(await page.locator('#v131Status').innerText()).includes('왕복 및 변조 차단 시험 통과'))throw Error('BUILTIN_CRYPTO_FAIL');
+              const report=await page.evaluate(async()=>{
+                const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+                const key=await v130Key('synthetic-test-password',salt),wrong=await v130Key('synthetic-wrong-password',salt);
+                const data={schema:'studio-model-bundle-v1',sample:'합성 원고'.repeat(9000)};
+                const plain=new TextEncoder().encode(JSON.stringify(data));
+                const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain));
+                const envelope={schema:'studio-encrypted-bundle-v1',salt:v130Hex(salt),iv:v130Hex(iv),ciphertext:v130Hex(cipher)};
+                const restored=await v132Open(JSON.parse(JSON.stringify(envelope)),key);
+                let wrongRejected=false;try{await v132Open(envelope,wrong)}catch{wrongRejected=true}
+                const changed={...envelope,ciphertext:(envelope.ciphertext[0]==='0'?'1':'0')+envelope.ciphertext.slice(1)};
+                let tamperRejected=false;try{await v132Open(changed,key)}catch{tamperRejected=true}
+                return {roundtrip:JSON.stringify(restored)===JSON.stringify(data),wrongRejected,tamperRejected,bytes:plain.length};
+              });
+              console.log('CRYPTO_REPORT',JSON.stringify(report));
+              if(!report.roundtrip||!report.wrongRejected||!report.tamperRejected)throw Error('CRYPTO_FAIL');
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node acceptance.cjs
