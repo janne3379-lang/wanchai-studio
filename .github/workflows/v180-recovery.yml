@@ -1,0 +1,63 @@
+name: V180 interrupted draft recovery
+on:
+  push:
+    paths:
+      - '.github/workflows/v180-recovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f4033f444b89b6725d7aed9707929b71ece4e928
+          persist-credentials: false
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          cat > acceptance.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const {pathToFileURL}=require('node:url');
+          (async()=>{
+            const browser=await chromium.launch();
+            try{
+              const page=await browser.newPage();
+              await page.route('**/*',r=>r.request().url().startsWith('file:')?r.continue():r.abort());
+              const url=pathToFileURL(process.cwd()+'/studio-v180.html').href;
+              await page.goto(url);
+              const saved=await page.evaluate(async()=>{
+                const hash=x=>sha256bytes(new TextEncoder().encode(x));
+                 const binding={ref:'b'.repeat(40),branch:'synthetic',plotDigest:await hash('합성 장편'),contractDigest:await hash('[]')};
+                 let plan=makeDraftPlan(binding.ref,binding.branch,binding.plotDigest,binding.contractDigest),ledger=null,manuscript=null,audit=null;
+                 const axes=['APPEARANCE','RELATIONSHIP','REGISTER','RANK','TIMELINE','PLOT','CONTINUITY','FORMAT'];
+                
+                 for(let i=0;i<6;i++){
+                 const budget=v156Budget(plan),n=budget.target;
+                 const content=i===0?'가'.repeat(Math.floor((n-2)/2))+'\n\n'+'나'.repeat(Math.ceil((n-2)/2)):'문'.repeat(n);
+                 const sourceContext={binding,records:[],status:'EXACT_QUOTES_ONLY_NOT_SEMANTIC_PASS'};
+                 const body={schema:'studio-part-context-v157',binding,plot:'합성 장편',sourceContext,sourceContextDigest:await hash(JSON.stringify(sourceContext)),previous:plan.parts.slice(0,i).map(p=>({name:p.name,cp:p.cp,digest:p.digest,content:p.content})),budget,status:'UNREVIEWED_CONTEXT_ONLY',officialAdmission:false,release:'LOCKED'};
+                 const context={...body,digest:await hash(JSON.stringify(body))},p={schema:'studio-part-review-v161',binding,partIndex:i,partDigest:await hash(content),axes,context,candidate:content,status:'REVIEW_NOT_RUN',officialAdmission:false,release:'LOCKED'},packet={...p,digest:await hash(JSON.stringify(p))};
+                 const report=await v162ReviewResult(packet,{packetDigest:packet.digest,axes:axes.map(axis=>({axis,verdict:'NO_ISSUE_REPORTED',findings:[]}))},hash),ready=await v166Prepare(packet,report,plan,binding,hash);
+                 ledger=await v167Ledger(ledger,ready,packet,report,binding,hash);plan=ledger.plan;
+                 }
+                
+                return {ledger,binding};
+              });
+              await page.reload();
+              const result=await page.evaluate(async({ledger,binding})=>{
+                const hash=x=>sha256bytes(new TextEncoder().encode(x));
+                const r=await v176Recover(ledger,binding,hash);
+                let tamper=false,wrong=false;
+                try{await v176Recover({...ledger,completed:7},binding,hash)}catch{tamper=true}
+                try{await v176Recover(ledger,{...binding,ref:'c'.repeat(40)},hash)}catch{wrong=true}
+                return {completed:r.completed,next:r.nextIndex,locked:r.release==='LOCKED'&&!r.officialAdmission,planMatch:JSON.stringify(r.plan)===JSON.stringify(ledger.plan),tamper,wrong};
+              },saved);
+              console.log('RECOVERY_REPORT',JSON.stringify(result));
+              if(result.completed!==6||result.next!==6||!result.locked||!result.planMatch||!result.tamper||!result.wrong)throw Error('RECOVERY_FAIL');
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node acceptance.cjs
