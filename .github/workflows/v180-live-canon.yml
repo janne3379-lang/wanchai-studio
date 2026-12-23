@@ -19,6 +19,7 @@ jobs:
           python3 - <<'PY'
           import os, urllib.request, urllib.parse, json, base64, hashlib, zlib, re
           token=os.environ.get('CANON_TOKEN','')
+          assert token, 'CANON_READ_TOKEN is not configured'
           base='https://api.github.com/repos/janne3379-lang/WanChai-RHKP-Canon'
           branch='work/sc588-r1-ks848-nine-cadets-farewell'
           def get(path):
