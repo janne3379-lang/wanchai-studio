@@ -1,5 +1,8 @@
 name: V180 live canon read acceptance
 on:
+  push:
+    paths:
+      - '.github/workflows/v180-live-canon.yml'
   workflow_dispatch:
 permissions:
   contents: read
