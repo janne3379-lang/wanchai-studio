@@ -16,6 +16,12 @@ jobs:
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: long-checkpoint.json
+          key: long-synthetic-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            long-synthetic-v2-
       - run: |
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error,signal,time
@@ -52,6 +58,13 @@ jobs:
               import re
               # Accept complete scenes of variable size, including oversize first scenes.
               parts=[]
+              if os.path.exists('long-checkpoint.json'):
+                  try:
+                      with open('long-checkpoint.json') as f: saved=json.load(f)
+                      if not isinstance(saved,list) or not all(isinstance(t,str) and t and sum('가'<=x<='힣' for x in t)>=len(t)*0.5 for t in saved) or len(set(saved))!=len(saved) or len('\n\n'.join(saved))>4700:raise ValueError('invalid checkpoint')
+                      parts=saved
+                      print('LONG_RESTORED',len(parts),len('\n\n'.join(parts)),flush=True)
+                  except (ValueError,OSError,TypeError):print('LONG_CHECKPOINT_REJECTED',flush=True)
               for i in range(8):
                   used=len('\n\n'.join(parts))
                   remaining=4300-used-(2 if parts else 0)
@@ -84,6 +97,11 @@ jobs:
           print('LONG_REPORT',status)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write(status+'\nNot a full manuscript or semantic acceptance.\n')
           PY
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('long-checkpoint.json') != ''
+        with:
+          path: long-checkpoint.json
+          key: long-synthetic-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
