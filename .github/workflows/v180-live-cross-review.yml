@@ -9,13 +9,13 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
       - run: |
           python3 - <<'PY'
-          import os,json,urllib.request,urllib.error
+          import os,json,urllib.request,urllib.error,time
           from decimal import Decimal
           base='https://openrouter.ai/api/v1'
           key=os.environ.get('OPENROUTER_API_KEY','')
@@ -29,16 +29,27 @@ jobs:
                   if model not in allowed: raise ValueError('PRICE_GATE')
                   payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':4096,'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
                   req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
-                  with urllib.request.urlopen(req,timeout=90) as r: result=json.load(r)
+                  for attempt in range(3):
+                      try:
+                          with urllib.request.urlopen(req,timeout=60) as r: result=json.load(r)
+                          break
+                      except urllib.error.HTTPError as e:
+                          if e.code not in (429,502,503) or attempt==2: raise
+                          retry=e.headers.get('Retry-After','')
+                          delay=min(60,max(15,int(retry))) if retry.isdigit() else 20*(attempt+1)
+                          print('RETRY',model,e.code,delay,flush=True)
+                          time.sleep(delay)
                   c=result['choices'][0]
                   if c.get('finish_reason')!='stop' or not c['message'].get('content'): raise ValueError('INCOMPLETE')
                   return c['message']['content'].strip()
               original='민수는 부산에서 서울로 갔다. 그는 파란 우산을 펼쳤다.'
               rule='정본: 민수의 우산은 빨간색이다. 이동 경로는 부산에서 서울이다.'
+              print('STAGE_REVIEW',b,flush=True)
               review=ask(b,rule+'\n원고: '+original+'\n오류를 찾아라. 잘못된 구절과 올바른 구절만 JSON 객체 {"old":"...","new":"..."} 로 출력하라.')
               review=review.removeprefix('```json').removeprefix('```').removesuffix('```').strip()
               obj=json.loads(review)
               if obj.get('old')!='파란 우산' or obj.get('new')!='빨간 우산': return 'REVIEW_MISMATCH'
+              print('STAGE_REVISION',a,flush=True)
               revised=ask(a,'다음 원고에서 파란 우산을 빨간 우산으로만 바꾸고 나머지는 글자 단위로 유지하라. 원고만 출력하라.\n'+original)
               if revised!=original.replace('파란 우산','빨간 우산'): return 'REVISION_MISMATCH'
               return 'PASS_SYNTHETIC_LIVE_CROSS_REVIEW'
