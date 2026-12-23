@@ -26,7 +26,7 @@ jobs:
               if not key: return 'BLOCKED_KEY'
               with urllib.request.urlopen(base+'/models',timeout=30) as r: catalog=json.load(r)['data']
               allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
-              models=['google/gemma-4-26b-a4b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-31b-it:free','nvidia/nemotron-3.5-lightning:free']
+              models=['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free']
               def ask(model,prompt):
                   payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':4096,'reasoning':{'enabled':False},'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
                   req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
@@ -48,21 +48,27 @@ jobs:
                   if 3900<=len(t)<=4700:return 'PASS_LIVE_SINGLE_PART_LENGTH_ONLY'
                   if original is None or abs(len(t)-4300)<abs(len(original)-4300):original=t
               if original:
-                  for round_no in range(3):
-                      if not 3400<=len(original)<3900:break
-                      for model in models:
+                  for round_no in range(6):
+                      if 3900<=len(original)<=4700:break
+                      import re
+                      paragraphs=re.split(r'\n\s*\n',original)
+                      if len(paragraphs)<2:paragraphs=original.splitlines()
+                      if len(paragraphs)<2:break
+                      idx=max(range(len(paragraphs)-1),key=lambda i:len(paragraphs[i]))
+                      old=paragraphs[idx]
+                      delta=4300-len(original)
+                      target=max(100,len(old)+max(-int(len(old)*0.65),min(900,delta)))
+                      for model in ['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free']+models[:1]:
                           if model not in allowed:continue
-                          paragraphs=original.split('\n\n')
-                          if len(paragraphs)<2:break
-                          idx=max(range(len(paragraphs)-1),key=lambda i:len(paragraphs[i]))
-                          old=paragraphs[idx]
-                          target=len(old)+4300-len(original)
-                          revised=ask(model,f'다음 소설 문단만 자연스럽게 확장하라. 현재 {len(old)}자, 목표 {target}자. 등장인물과 사건을 바꾸지 말고 문단만 출력하라. 앞뒤 문단과 연결되도록 하라.\\n앞 문단: '+(paragraphs[idx-1] if idx else '')+'\\n수정 대상: '+old+'\\n뒤 문단: '+paragraphs[idx+1])
+                          direction='확장' if delta>0 else '압축'
+                          revised=ask(model,f'소설의 지정 문단만 {direction}하라. 현재 {len(old)}자, 목표 {target}자. 사건과 인물을 유지하고 문단만 출력하라.\\n수정 대상: '+old+'\\n다음 문단: '+paragraphs[idx+1])
                           if not revised:continue
                           candidate='\n\n'.join(paragraphs[:idx]+[revised]+paragraphs[idx+1:])
                           print('LONG_LOCAL_CORRECTION',round_no,model,len(original),len(candidate),flush=True)
                           if 3900<=len(candidate)<=4700 and all(n in candidate for n in ('민수','지훈')):return 'PASS_LOCAL_CORRECTED_LENGTH_ONLY'
-                          if abs(len(candidate)-4300)<abs(len(original)-4300):original=candidate
+                          if abs(len(candidate)-4300)<abs(len(original)-4300):
+                              original=candidate
+                              break
                   for model in models:
                       if model not in allowed:continue
                       direction='확장' if len(original)<3900 else '압축'
