@@ -1,0 +1,41 @@
+name: V114 Python diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned tools
+        env:
+          CANON_READ_TOKEN: ${{ secrets.CANON_READ_TOKEN }}
+        run: |
+          python - <<'PY'
+          import base64, hashlib, json, os, pathlib, urllib.request
+          token=os.environ['CANON_READ_TOKEN']
+          if not token:
+              raise SystemExit('Missing read-only CANON_READ_TOKEN')
+          pins={'opening_gate.py':'9aad12474e48a0d5e855ce1c4a7a376d7b4cd275','novel_prose_lint.py':'08dc0b5c0de632c5c13e816381dcb0b5ad1fc4b3','ks773_epilogue_509_guard.py':'064f0731b6e1f3d393b5f91729587d1baca438e1'}
+          root=pathlib.Path('diagnostic-tools')
+          root.mkdir()
+          for name, sha in pins.items():
+              req=urllib.request.Request('https://api.github.com/repos/janne3379-lang/WanChai-RHKP-Canon/git/blobs/'+sha,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(req,timeout=30) as response:
+                  data=base64.b64decode(json.load(response)['content'])
+              if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()!=sha:
+                  raise SystemExit('BLOB_MISMATCH '+name)
+              (root/name).write_bytes(data)
+          PY
+      - run: python -I tools/v113_python_regression.py diagnostic-tools > regression.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v114-python-regression
+          path: regression.json
+          if-no-files-found: error
+          retention-days: 3
