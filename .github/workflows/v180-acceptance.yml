@@ -1,0 +1,27 @@
+name: V180 acceptance syntax
+on:
+  push:
+    paths:
+      - '.github/workflows/v180-acceptance.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f4033f444b89b6725d7aed9707929b71ece4e928
+          persist-credentials: false
+      - name: Verify exact baseline and JavaScript syntax
+        run: |
+          test "$(git hash-object studio-v180.html)" = "41bdd67ae596e0d6e1e128d7de0f4c55bc5c2477"
+          python3 - <<'PY'
+          from pathlib import Path
+          s = Path('studio-v180.html').read_text()
+          assert s.count('<script>') == s.count('</script>') == 1
+          Path('/tmp/v180.js').write_text(s.split('<script>',1)[1].split('</script>',1)[0])
+          PY
+          node --check /tmp/v180.js
