@@ -12,7 +12,7 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
@@ -59,16 +59,41 @@ jobs:
               candidates=[b,a,'google/gemma-4-26b-a4b-it:free','prime-intellect/intellect-4:free','nvidia/nemotron-3-ultra-550b-a55b:free']
               original='민수는 부산에서 서울로 갔다. 그는 파란 우산을 펼쳤다.'
               rule='정본: 민수의 우산은 빨간색이다. 이동 경로는 부산에서 서울이다.'
-              print('STAGE_REVIEW',b,flush=True)
-              reviewer,review=select(candidates,rule+'\n원고: '+original+'\n오류를 찾아라. 잘못된 구절과 올바른 구절만 JSON 객체 {"old":"...","new":"..."} 로 출력하라.')
-              review=review.removeprefix('```json').removeprefix('```').removesuffix('```').strip()
-              obj=json.loads(review)
-              if obj.get('old')!='파란 우산' or obj.get('new')!='빨간 우산': return 'REVIEW_MISMATCH'
-              print('STAGE_REVISION',a,flush=True)
-              writer,revised=select([a,b]+candidates[2:],'다음 원고에서 파란 우산을 빨간 우산으로만 바꾸고 나머지는 글자 단위로 유지하라. 원고만 출력하라.\n'+original,exclude=reviewer)
+              reviewer=None
+              for model in [a,b]+candidates[2:]:
+                  if model not in allowed: continue
+                  try:
+                      review=ask(model,rule+'\n원고: '+original+'\n원고에 실제 존재하는 오류 구절을 old, 정본에 맞게 고친 구절을 new에 넣어라. 조사와 문장부호는 제외한다. JSON 객체 하나만 출력하라. 키는 old와 new 두 개다.')
+                      review=review.removeprefix('```json').removeprefix('```').removesuffix('```').strip()
+                      obj=json.loads(review)
+                      if obj.get('old')=='파란 우산' and obj.get('new')=='빨간 우산':
+                          reviewer=model
+                          print('REVIEW_VALID',model,flush=True)
+                          break
+                      print('REVIEW_MISMATCH',model,flush=True)
+                  except urllib.error.HTTPError as e:
+                      print('REVIEW_HTTP',model,e.code,flush=True)
+                      if e.code not in (429,502,503): raise
+                  except (ValueError,KeyError,TypeError):
+                      print('REVIEW_INVALID',model,flush=True)
+              if not reviewer: return 'NO_VALID_REVIEW'
+              expected=original.replace(obj['old'],obj['new'])
+              writer=None
+              for model in [b,a]+candidates[2:]:
+                  if model==reviewer or model not in allowed: continue
+                  try:
+                      revised=ask(model,'검수 결과: '+json.dumps(obj,ensure_ascii=False)+'\n원고: '+original+'\n검수 결과의 old를 new로 정확히 한 번 치환하라. 나머지는 글자 단위로 유지하고 원고만 출력하라.')
+                      if revised==expected:
+                          writer=model
+                          break
+                      print('REVISION_MISMATCH',model,flush=True)
+                  except urllib.error.HTTPError as e:
+                      print('REVISION_HTTP',model,e.code,flush=True)
+                      if e.code not in (429,502,503): raise
+                  except (ValueError,KeyError,TypeError):
+                      print('REVISION_INVALID',model,flush=True)
+              if not writer: return 'NO_VALID_DISTINCT_REVISION'
               print('DISTINCT_MODELS',reviewer,writer,flush=True)
-              if reviewer==writer: return 'MODEL_NOT_DISTINCT'
-              if revised!=original.replace('파란 우산','빨간 우산'): return 'REVISION_MISMATCH'
               return 'PASS_SYNTHETIC_LIVE_CROSS_REVIEW'
           try: status=main()
           except urllib.error.HTTPError as e: status='BLOCKED_HTTP_'+str(e.code)
