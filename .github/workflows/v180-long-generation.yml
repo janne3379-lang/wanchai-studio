@@ -1,5 +1,8 @@
 name: V180 long generation acceptance
 on:
+  push:
+    paths:
+      - '.github/workflows/v180-long-generation.yml'
   workflow_dispatch:
 permissions:
   contents: read
