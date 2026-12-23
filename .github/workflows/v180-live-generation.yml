@@ -25,18 +25,18 @@ jobs:
           base='https://openrouter.ai/api/v1'
           with urllib.request.urlopen(base+'/models',timeout=30) as r: catalog=json.load(r)['data']
           allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
-          candidates=['prime-intellect/intellect-4:free','nvidia/nemotron-3.5-lightning:free','google/gemma-4-31b-it:free']
+          candidates=['prime-intellect/intellect-4:free','nvidia/nemotron-3.5-lightning:free','google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free']
           passed=0
           for model in candidates:
               if model not in allowed: continue
-              payload={'model':model,'messages':[{'role':'user','content':'가상의 항구 도시에서 두 친구가 재회하는 한국어 소설을 두 문단으로 작성하라. 실제 인물이나 기존 작품은 사용하지 마라.'}],'max_tokens':1024,'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
+              payload={'model':model,'messages':[{'role':'user','content':'가상의 항구 도시에서 두 친구가 재회하는 한국어 소설을 두 문단으로 작성하라. 실제 인물이나 기존 작품은 사용하지 마라.'}],'max_tokens':4096,'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
               req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
               try:
                   with urllib.request.urlopen(req,timeout=50) as r: result=json.load(r)
                   choice=result['choices'][0]
                   text=choice['message']['content']
                   ok=isinstance(text,str) and sum('가'<=c<='힣' for c in text)>=50 and choice.get('finish_reason')=='stop'
-                  print('GENERATION_RESULT',model,ok)
+                  print('GENERATION_RESULT',model,ok,'finish',choice.get('finish_reason'),'hangul',sum('가'<=c<='힣' for c in (text or '')),'chars',len(text or ''),'usage',result.get('usage',{}).get('completion_tokens'))
                   passed+=int(ok)
               except urllib.error.HTTPError as e: print('GENERATION_HTTP_STATUS',model,e.code)
               except Exception: print('GENERATION_RESPONSE_INVALID',model)
