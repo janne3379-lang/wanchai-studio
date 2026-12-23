@@ -42,3 +42,5 @@ jobs:
               except Exception: print('GENERATION_RESPONSE_INVALID',model)
           assert passed>0,'NO_LIVE_GENERATION_PASS'
           PY
+
+# Retry after owner registered API credential.
