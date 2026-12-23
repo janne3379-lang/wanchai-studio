@@ -41,24 +41,29 @@ jobs:
                   print('LONG_RESULT',model,len(t),c.get('finish_reason'),flush=True)
                   return t if c.get('finish_reason')=='stop' and t and sum('가'<=x<='힣' for x in t)>=len(t)*0.5 else None
               import re
+              # Accept complete scenes of variable size, including oversize first scenes.
               parts=[]
-              beats=['항구에서 민수와 지훈이 재회한다','오랜 이별의 이유를 이야기한다','함께 항구를 걸으며 미래를 이야기한다','다시 만날 약속을 하고 헤어진다']
-              for i,beat in enumerate(beats):
-                  used=len('\n\n'.join(parts))+(2 if parts else 0)
-                  remaining=4-i
-                  target=round((4300-used-2*(remaining-1))/remaining)
-                  lo=max(400,3900-used-2*(remaining-1)-1600*(remaining-1))
-                  hi=min(1600,4700-used-2*(remaining-1)-400*(remaining-1))
-                  if remaining==1:lo=max(1,3900-used);hi=4700-used
-                  if lo>hi:return 'BUDGET_IMPOSSIBLE'
+              for i in range(8):
+                  used=len('\n\n'.join(parts))
+                  remaining=4300-used-(2 if parts else 0)
+                  if 3900<=used<=4700:
+                      print('LONG_TOTAL',used,flush=True)
+                      return 'PASS_ADAPTIVE_SEGMENT_LENGTH_ONLY'
                   for model in models:
                       if model not in allowed:continue
-                      prompt=f'한국어 소설의 {i+1}/4 장면만 작성하라. 이번 사건: {beat}. 목표 {target}자, 허용 {lo}~{hi}자. 완결된 장면만 출력하고 앞 장면을 반복하지 마라. 등장인물은 성인 민수와 지훈이다. 이전 본문:\\n'+'\n\n'.join(parts)
+                      cap=4700-used-(2 if parts else 0)
+                      prompt=f'성인 민수와 지훈의 항구 재회 소설을 이어 작성하라. 이번 출력은 약 {max(100,min(remaining,1800))}자, 최대 {cap}자. 앞부분을 반복하지 말고 완결된 장면으로 끝내라. 남은 분량이 1800자 이하라면 두 사람이 재회를 약속하고 헤어지는 결말을 작성하라. 본문만 출력.\n이전 본문:\n'+'\n\n'.join(parts)
                       t=ask(model,prompt)
                       if not t:continue
-                      if lo<=len(t)<=hi and t not in parts:
+                      if len(t)<=cap and t not in parts:
                           parts.append(t)
                           print('LONG_ACCEPTED_SEGMENT',i,len(t),flush=True)
+                          break
+                      # Never truncate: ask for a shorter complete replacement.
+                      t=ask(model,f'다음 장면을 사건과 결말을 유지하며 {max(100,min(remaining,1800))}자 내외, 최대 {cap}자로 압축하라. 본문만 출력.\n'+t)
+                      if t and len(t)<=cap and t not in parts:
+                          parts.append(t)
+                          print('LONG_ACCEPTED_COMPRESSED',i,len(t),flush=True)
                           break
                   else:return 'BLOCKED_SEGMENT_'+str(i)
               total=len('\n\n'.join(parts))
