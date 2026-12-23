@@ -1,0 +1,46 @@
+name: V180 multi-tab acceptance
+on:
+  push:
+    paths:
+      - '.github/workflows/v180-multitab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tabs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f4033f444b89b6725d7aed9707929b71ece4e928
+          persist-credentials: false
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/studio-http.log 2>&1 &
+          cat > acceptance.cjs <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const browser=await chromium.launch();
+            try{
+              const ctx=await browser.newContext();
+              await ctx.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8765/')?r.continue():r.abort());
+              const a=await ctx.newPage(),b=await ctx.newPage();
+              await Promise.all([a,b].map(p=>p.goto('http://127.0.0.1:8765/studio-v180.html')));
+              await a.evaluate(()=>{window.testLock=v138Lock(()=>new Promise(resolve=>{window.releaseTestLock=resolve}));});
+              await a.waitForFunction(()=>typeof window.releaseTestLock==='function');
+              const blocked=await b.evaluate(async()=>{try{await v138Lock(()=>true);return false}catch(e){return e.message.includes('다른 탭')}});
+              await a.evaluate(async()=>{window.releaseTestLock();await window.testLock});
+              const acquired=await b.evaluate(()=>v138Lock(()=>true));
+              await b.evaluate(()=>{v131Session={test:true};v138Observe(v131Slot);});
+              await a.evaluate(()=>localStorage.setItem(v131Slot,'synthetic-conflict'));
+              await b.waitForFunction(()=>v131Session===null);
+              const staleRejected=await b.evaluate(()=>{try{v138Observe(v131Slot);return false}catch{return true}});
+              const report={blocked,acquired,sessionStopped:true,staleRejected};
+              console.log('MULTITAB_REPORT',JSON.stringify(report));
+              if(!Object.values(report).every(Boolean))throw Error('MULTITAB_FAIL');
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node acceptance.cjs
