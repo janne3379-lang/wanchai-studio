@@ -1,0 +1,57 @@
+name: V180 encrypted file acceptance
+on:
+  push:
+    paths:
+      - '.github/workflows/v180-backup-file.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f4033f444b89b6725d7aed9707929b71ece4e928
+          persist-credentials: false
+      - run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          cat > acceptance.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const {pathToFileURL}=require('node:url');
+          const fs=require('node:fs/promises');
+          (async()=>{
+            const browser=await chromium.launch();
+            try{
+              const page=await browser.newPage({acceptDownloads:true});
+              await page.route('**/*',r=>r.request().url().startsWith('file:')?r.continue():r.abort());
+              await page.goto(pathToFileURL(process.cwd()+'/studio-v180.html').href);
+              const expected=await page.evaluate(()=>{
+                head=contractHead='a'.repeat(40);branch=contractBranch='synthetic';
+                const batch={identity:'b'.repeat(64),provider:'openrouter',model:'synthetic',ranges:[{}],next:1,total:1};
+                const records=[{ref:head,text:'synthetic-private-marker'}];
+                v125Batches.set(batch.identity,{batch,records});
+                return {schema:'studio-model-bundle-v1',head,branch,entries:[{batch,records}]};
+              });
+              const password='synthetic-test-password';
+              await page.locator('#v130Password').fill(password);
+              const [download]=await Promise.all([page.waitForEvent('download'),page.evaluate(()=>document.getElementById('v130Export').click())]);
+              await download.saveAs('encrypted.json');
+              const encrypted=await fs.readFile('encrypted.json','utf8');
+              if(encrypted.includes('synthetic-private-marker')||encrypted.includes(password))throw Error('PLAINTEXT_LEAK');
+              await page.waitForFunction(()=>!document.getElementById('v130Export').disabled);
+              await page.locator('#v130File').setInputFiles('encrypted.json');
+              await page.locator('#v130Password').fill(password);
+              const [restored]=await Promise.all([page.waitForEvent('download'),page.evaluate(()=>document.getElementById('v130Decrypt').click())]);
+              await restored.saveAs('restored.json');
+              const data=JSON.parse(await fs.readFile('restored.json','utf8'));
+              if(JSON.stringify(data.data)!==JSON.stringify(expected))throw Error('FILE_ROUNDTRIP_FAIL');
+              await page.waitForFunction(()=>!document.getElementById('v130Decrypt').disabled);
+              if(await page.locator('#v130Password').inputValue())throw Error('PASSWORD_NOT_CLEARED');
+              console.log('BACKUP_FILE_REPORT PASS');
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node acceptance.cjs
