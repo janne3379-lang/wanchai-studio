@@ -12,7 +12,7 @@ concurrency:
 jobs:
   long:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
@@ -26,23 +26,37 @@ jobs:
               if not key: return 'BLOCKED_KEY'
               with urllib.request.urlopen(base+'/models',timeout=30) as r: catalog=json.load(r)['data']
               allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
-              for model in ['nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-31b-it:free','nvidia/nemotron-3.5-lightning:free','google/gemma-4-26b-a4b-it:free']:
-                  if model not in allowed: continue
-                  prompt='가상의 항구 도시에서 오랜 친구 두 사람이 재회하는 독립적인 한국어 소설 본문을 공백 포함 3900~4700자로 작성하라. 제목, 설명, 실제 작품 인용 없이 본문만 출력하라. 두 사람의 이름은 민수와 지훈이며 둘 다 성인이다.'
-                  payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':16384,'reasoning':{'enabled':False},'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
+              models=['google/gemma-4-26b-a4b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-31b-it:free','nvidia/nemotron-3.5-lightning:free']
+              def ask(model,prompt):
+                  payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':4096,'reasoning':{'enabled':False},'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
                   req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
                   try:
-                      with urllib.request.urlopen(req,timeout=180) as r: result=json.load(r)
+                      with urllib.request.urlopen(req,timeout=90) as r: result=json.load(r)
                   except urllib.error.HTTPError as e:
-                      print('LONG_HTTP',model,e.code)
-                      if e.code in (429,502,503): continue
-                      return 'BLOCKED_HTTP_'+str(e.code)
+                      print('LONG_HTTP',model,e.code,flush=True)
+                      if e.code in (429,502,503):return None
+                      raise
                   c=result['choices'][0]
                   t=(c['message'].get('content') or '').strip()
-                  cp=len(t)
-                  ok=3900<=cp<=4700 and c.get('finish_reason')=='stop' and sum('가'<=x<='힣' for x in t)>=cp*0.5
-                  print('LONG_RESULT',model,cp,c.get('finish_reason'),ok,'usage',result.get('usage',{}).get('completion_tokens'),'reasoning_tokens',result.get('usage',{}).get('completion_tokens_details',{}).get('reasoning_tokens'))
-                  if ok: return 'PASS_LIVE_SINGLE_PART_LENGTH_ONLY'
+                  print('LONG_RESULT',model,len(t),c.get('finish_reason'),flush=True)
+                  return t if c.get('finish_reason')=='stop' and t and sum('가'<=x<='힣' for x in t)>=len(t)*0.5 else None
+              original=None
+              for model in models:
+                  if model not in allowed:continue
+                  t=ask(model,'성인 친구 민수와 지훈이 항구에서 재회하고 헤어지는 완결된 한국어 소설을 공백 포함 약 4300자로 작성하라. 제목 없이 본문만 출력. 마지막 문장은 두 사람이 다시 만날 것을 약속하며 헤어지는 장면으로 끝내라.')
+                  if not t:continue
+                  if 3900<=len(t)<=4700:return 'PASS_LIVE_SINGLE_PART_LENGTH_ONLY'
+                  if original is None or abs(len(t)-4300)<abs(len(original)-4300):original=t
+              if original:
+                  for model in models:
+                      if model not in allowed:continue
+                      direction='확장' if len(original)<3900 else '압축'
+                      prompt=f'다음 원고는 실제 {len(original)}자이다. 사건 순서, 등장인물, 결말을 보존하면서 {direction}하여 공백 포함 4300자 내외(3900~4700자)로 완결된 원고를 다시 작성하라. 설명 없이 본문만 출력.\\n'+original
+                      t=ask(model,prompt)
+                      if not t:continue
+                      print('LONG_CORRECTION',model,len(original),len(t),flush=True)
+                      if 3900<=len(t)<=4700 and all(n in t for n in ('민수','지훈')):return 'PASS_CORRECTED_LENGTH_ONLY'
+                      if abs(len(t)-4300)<abs(len(original)-4300):original=t
               return 'NO_LONG_PART_PASS'
           try: status=main()
           except Exception as e: status='BLOCKED_'+type(e).__name__
