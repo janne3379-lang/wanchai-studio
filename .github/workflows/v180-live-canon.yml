@@ -1,0 +1,40 @@
+name: V180 live canon read acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  canon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CANON_TOKEN: ${{ secrets.CANON_READ_TOKEN }}
+    steps:
+      - name: Read live canon without publishing manuscript
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, urllib.request, urllib.parse, json, base64, hashlib, zlib, re
+          token=os.environ.get('CANON_TOKEN','')
+          base='https://api.github.com/repos/janne3379-lang/WanChai-RHKP-Canon'
+          branch='work/sc588-r1-ks848-nine-cadets-farewell'
+          def get(path):
+              headers={'Accept':'application/vnd.github+json','User-Agent':'studio-acceptance'}
+              if token: headers['Authorization']='Bearer '+token
+              with urllib.request.urlopen(urllib.request.Request(base+path,headers=headers),timeout=30) as r:
+                  return json.load(r)
+          head=get('/commits/'+urllib.parse.quote(branch,safe=''))['sha']
+          def read(path):
+              f=get('/contents/'+path+'?ref='+head)
+              assert f['encoding']=='base64'
+              return base64.b64decode(f['content'])
+          marker=read('00_WANCHAI_CURRENT_READ_FIRST.md').decode('utf-8')
+          assert re.search(r'현행 정본\s*·\s*제587화',marker)
+          assert '다음 SC588 ' in marker and 'ACTIVE_AUTHOR_VERIFIED_NO_CI' in marker
+          raw=read('releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md')
+          assert len(raw.decode('utf-8'))==41563 and len(raw)==97887
+          assert hashlib.sha256(raw).hexdigest()=='b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3'
+          assert zlib.crc32(raw)==0xef96e5a9
+          assert get('/commits/'+urllib.parse.quote(branch,safe=''))['sha']==head
+          print('LIVE_CANON_READ_PASS', 'authenticated' if token else 'anonymous',head)
+          PY
