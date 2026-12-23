@@ -12,7 +12,7 @@ concurrency:
 jobs:
   long:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
@@ -26,10 +26,10 @@ jobs:
               if not key: return 'BLOCKED_KEY'
               with urllib.request.urlopen(base+'/models',timeout=30) as r: catalog=json.load(r)['data']
               allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
-              for model in ['google/gemma-4-31b-it:free','nvidia/nemotron-3.5-lightning:free','google/gemma-4-26b-a4b-it:free']:
+              for model in ['nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-31b-it:free','nvidia/nemotron-3.5-lightning:free','google/gemma-4-26b-a4b-it:free']:
                   if model not in allowed: continue
                   prompt='가상의 항구 도시에서 오랜 친구 두 사람이 재회하는 독립적인 한국어 소설 본문을 공백 포함 3900~4700자로 작성하라. 제목, 설명, 실제 작품 인용 없이 본문만 출력하라. 두 사람의 이름은 민수와 지훈이며 둘 다 성인이다.'
-                  payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':8192,'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
+                  payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':16384,'reasoning':{'enabled':False},'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
                   req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
                   try:
                       with urllib.request.urlopen(req,timeout=180) as r: result=json.load(r)
@@ -41,7 +41,7 @@ jobs:
                   t=(c['message'].get('content') or '').strip()
                   cp=len(t)
                   ok=3900<=cp<=4700 and c.get('finish_reason')=='stop' and sum('가'<=x<='힣' for x in t)>=cp*0.5
-                  print('LONG_RESULT',model,cp,c.get('finish_reason'),ok)
+                  print('LONG_RESULT',model,cp,c.get('finish_reason'),ok,'usage',result.get('usage',{}).get('completion_tokens'),'reasoning_tokens',result.get('usage',{}).get('completion_tokens_details',{}).get('reasoning_tokens'))
                   if ok: return 'PASS_LIVE_SINGLE_PART_LENGTH_ONLY'
               return 'NO_LONG_PART_PASS'
           try: status=main()
