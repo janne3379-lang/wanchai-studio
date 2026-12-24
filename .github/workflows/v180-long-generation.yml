@@ -88,8 +88,23 @@ jobs:
                       if t and t.splitlines()[0].strip() in ('PASS','FAIL') and len(t.splitlines())>1:
                           print('LONG_REVIEW',reviewer,t[:1500],flush=True)
                           if t.splitlines()[0].strip()=='PASS':return 'PASS_LONG_REVIEW_REPORTED'
-                          if round_no>=2:return 'BLOCKED_SEMANTIC_REVIEW'
-                          # Rebuild with distinct beats, using the actual review as guidance.
+                          if round_no>=3:return 'BLOCKED_SEMANTIC_REVIEW'
+                          # Prefer bounded local edits to preserve accepted prose.
+                          if round_no>0:
+                              revised=list(parts)
+                              for i in range(len(revised)):
+                                  original=revised[i]
+                                  others=len('\n\n'.join(revised))-len(original)
+                                  lo=max(350,3900-others)
+                                  hi=4700-others
+                                  p=f'아래 장면의 실제 결함만 고쳐라. 결함이 없으면 원문 그대로 출력. 전체 사건 순서와 문체 유지. {lo}~{hi}자, 목표 {len(original)}자. 검수 의견은 원문과 대조하여 타당한 경우만 반영. 본문만 출력.\n검수: {t}\n앞 장면: '+ '\n\n'.join(revised[:i])+'\n수정 대상:\n'+original+'\n뒤 장면:\n'+'\n\n'.join(revised[i+1:])
+                                  candidate=ask(models[0],p,2048)
+                                  if candidate and lo<=len(candidate)<=hi and candidate not in revised:
+                                      revised[i]=candidate
+                                      print('LONG_LOCAL_REVISION',i,len(candidate),flush=True)
+                              if revised==parts:return 'BLOCKED_NO_VALID_LOCAL_EDIT'
+                              with open('long-revised.json','w') as f:json.dump(revised,f,ensure_ascii=False)
+                              return review(revised,round_no+1)
                           beats=['항구에서 처음 재회한다. 집 장면 금지.','항구를 걸으며 헤어졌던 이유를 처음 설명한다.','서로의 현재 생활과 앞으로의 계획을 이야기한다.','항구에서 다음 만남을 약속하고 작별한다.']
                           revised=[]
                           for i,beat in enumerate(beats):
@@ -107,7 +122,8 @@ jobs:
                                       mode='확장' if len(scene)<lo else '압축'
                                       p=f'다음 소설 장면을 {mode}하여 {target}자 내외로 작성하라. 허용 {lo}~{hi}자. 사건과 인물과 결말 유지. 새로운 재회나 반복 장면 금지. 본문만 출력.\n'+scene
                                   candidate=ask(models[0],p,2048)
-                                  if candidate:scene=candidate
+                                  if candidate==scene:scene=None
+                                  elif candidate:scene=candidate
                                   if scene and lo<=len(scene)<=hi and scene not in revised:
                                       revised.append(scene)
                                       print('LONG_REVISION_SEGMENT',i,len(scene),flush=True)
