@@ -1,0 +1,23 @@
+name: Cancel obsolete qualification runs
+on:
+  push:
+    paths:
+      - '.github/workflows/cancel-obsolete-qualification.yml'
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in 51687676069 51687810221; do
+            status=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$id" --jq .status)
+            if [ "$status" != completed ]; then
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/$id/cancel" || exit 1
+            fi
+            echo "$id prior status: $status"
+          done
