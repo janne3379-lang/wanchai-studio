@@ -36,7 +36,7 @@ jobs:
               with urllib.request.urlopen(base+'/models',timeout=30) as r: catalog=json.load(r)['data']
               allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
               models=['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free']
-              def ask(model,prompt,budget=2048):
+              def ask(model,prompt,budget=2048,review=False):
                   if time.monotonic()-started>480:return None
                   payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':max(128,min(2048,budget)),'reasoning':{'enabled':False},'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}}
                   req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
@@ -54,7 +54,7 @@ jobs:
                   c=result['choices'][0]
                   t=(c['message'].get('content') or '').strip()
                   print('LONG_RESULT',model,len(t),c.get('finish_reason'),flush=True)
-                  return t if c.get('finish_reason')=='stop' and t and sum('가'<=x<='힣' for x in t)>=len(t)*0.5 else None
+                  return t if c.get('finish_reason')=='stop' and t and (review or sum('가'<=x<='힣' for x in t)>=len(t)*0.5) else None
               import re
               # Accept complete scenes of variable size, including oversize first scenes.
               parts=[]
@@ -68,11 +68,11 @@ jobs:
               def review(parts):
                   manuscript='\n\n'.join(parts)
                   print('LONG_TOTAL',len(manuscript),flush=True)
-                  for reviewer in models[1:]:
+                  for reviewer in ['google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free','prime-intellect/intellect-4:free','nvidia/nemotron-3-ultra-550b-a55b:free']:
                       if reviewer not in allowed:continue
                       prompt='다음 한국어 소설을 독립 검수하라. 인물 민수와 지훈의 항구 재회, 사건의 연속성, 반복 장면 없음, 모순 없음, 재회 약속과 작별 결말을 각각 확인하라. 모두 충족할 때만 PASS, 하나라도 부족하면 FAIL로 첫 줄에 적고 다음 줄에 구체적 근거를 한국어로 설명하라.\n'+manuscript
-                      t=ask(reviewer,prompt,2048)
-                      if t:
+                      t=ask(reviewer,prompt,2048,review=True)
+                      if t and t.splitlines()[0].strip() in ('PASS','FAIL') and len(t.splitlines())>1:
                           print('LONG_REVIEW',reviewer,t[:1500],flush=True)
                           return 'PASS_LONG_REVIEW_REPORTED' if t.splitlines()[0].strip()=='PASS' else 'BLOCKED_SEMANTIC_REVIEW'
                   return 'BLOCKED_INDEPENDENT_REVIEW'
