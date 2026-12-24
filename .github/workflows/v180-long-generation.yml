@@ -78,7 +78,7 @@ jobs:
                       parts=saved
                       print('LONG_RESTORED',len(parts),len('\n\n'.join(parts)),flush=True)
                   except (ValueError,OSError,TypeError):print('LONG_CHECKPOINT_REJECTED',flush=True)
-              def review(parts):
+              def review(parts,round_no=0):
                   manuscript='\n\n'.join(parts)
                   print('LONG_TOTAL',len(manuscript),flush=True)
                   for reviewer in list(dict.fromkeys(['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','nvidia/nemotron-3.5-super-vl:free','prime-intellect/intellect-4:free','google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free']+sorted(m for m in allowed if m.split('/')[0] in ('google','meta-llama','mistralai','openai','prime-intellect','nvidia','allenai','cohere') and m!=models[0] and not any(x in m for x in ('embed','guard','vision','audio'))))):
@@ -87,7 +87,29 @@ jobs:
                       t=ask(reviewer,prompt,2048,review=True)
                       if t and t.splitlines()[0].strip() in ('PASS','FAIL') and len(t.splitlines())>1:
                           print('LONG_REVIEW',reviewer,t[:1500],flush=True)
-                          return 'PASS_LONG_REVIEW_REPORTED' if t.splitlines()[0].strip()=='PASS' else 'BLOCKED_SEMANTIC_REVIEW'
+                          if t.splitlines()[0].strip()=='PASS':return 'PASS_LONG_REVIEW_REPORTED'
+                          if round_no>=2:return 'BLOCKED_SEMANTIC_REVIEW'
+                          # Rebuild with distinct beats, using the actual review as guidance.
+                          beats=['항구에서 처음 재회한다. 집 장면 금지.','항구를 걸으며 헤어졌던 이유를 처음 설명한다.','서로의 현재 생활과 앞으로의 계획을 이야기한다.','항구에서 다음 만남을 약속하고 작별한다.']
+                          revised=[]
+                          for i,beat in enumerate(beats):
+                              used=len('\n\n'.join(revised))+(2 if revised else 0)
+                              tail=3-i
+                              lo=max(400,3900-used-2*tail-1600*tail)
+                              hi=min(1600,4700-used-2*tail-400*tail)
+                              if i==3:lo=max(1,3900-used);hi=4700-used
+                              if lo>hi:return 'BLOCKED_REVISION_BUDGET'
+                              for attempt in range(3):
+                                  p=f'한국어 소설의 다음 장면만 작성. 민수와 지훈. 사건: {beat}. {lo}~{hi}자, 목표 {(lo+hi)//2}자. 이전 사건 반복 금지. 완결된 문장으로 끝내라. 검수 지적: {t}\n이전 장면: '+ '\n\n'.join(revised)
+                                  scene=ask(models[0],p,2048)
+                                  if scene and lo<=len(scene)<=hi and scene not in revised:
+                                      revised.append(scene)
+                                      print('LONG_REVISION_SEGMENT',i,len(scene),flush=True)
+                                      break
+                              else:return 'BLOCKED_REVISION_SEGMENT_'+str(i)
+                          if not 3900<=len('\n\n'.join(revised))<=4700:return 'BLOCKED_REVISION_LENGTH'
+                          with open('long-revised.json','w') as f:json.dump(revised,f,ensure_ascii=False)
+                          return review(revised,round_no+1)
                   return 'BLOCKED_INDEPENDENT_REVIEW'
               for i in range(8):
                   used=len('\n\n'.join(parts))
@@ -131,5 +153,7 @@ jobs:
         if: always()
         with:
           name: long-checkpoint
-          path: long-checkpoint.json
+          path: |
+            long-checkpoint.json
+            long-revised.json
           if-no-files-found: ignore
