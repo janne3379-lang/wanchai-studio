@@ -18,7 +18,10 @@ jobs:
     steps:
       - uses: actions/cache/restore@v4
         with:
-          path: long-checkpoint.json
+          path: |
+            long-checkpoint.json
+            long-revised.json
+            revision-progress.json
           key: long-synthetic-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             long-synthetic-v2-
@@ -107,25 +110,30 @@ jobs:
                               return review(revised,round_no+1)
                           beats=['항구에서 처음 재회한다. 집 장면 금지.','항구를 걸으며 헤어졌던 이유를 처음 설명한다.','서로의 현재 생활과 앞으로의 계획을 이야기한다.','항구에서 다음 만남을 약속하고 작별한다.']
                           revised=[]
+                          if os.path.exists('revision-progress.json'):
+                              with open('revision-progress.json') as f: progress=json.load(f)
+                              if isinstance(progress,list) and len(progress)<=4 and all(isinstance(x,str) and 650<=len(x)<=1400 for x in progress):revised=progress
                           for i,beat in enumerate(beats):
+                              if i<len(revised):continue
                               used=len('\n\n'.join(revised))+(2 if revised else 0)
                               tail=3-i
                               lo=max(650,3900-used-2*tail-1400*tail)
                               hi=min(1400,4700-used-2*tail-650*tail)
                               if lo>hi:return 'BLOCKED_REVISION_BUDGET'
                               scene=None
-                              for attempt in range(5):
+                              for attempt in range(7):
                                   target=max(lo,min(hi,round((4300-used-2*tail)/(tail+1))))
                                   if not scene:
                                       p=f'한국어 소설 본문만 작성. 민수와 지훈. 이번 장면의 사건: {beat}. 목표 {target}자, 허용 {lo}~{hi}자. 충분한 행동과 대화로 전개하되 앞 장면의 사건은 다시 쓰지 마라. 검수 지적은 참고만 하고 답변에 인용하지 마라: {t}\n이전 장면: '+ '\n\n'.join(revised)
                                   else:
                                       mode='확장' if len(scene)<lo else '압축'
                                       p=f'다음 소설 장면을 {mode}하여 {target}자 내외로 작성하라. 허용 {lo}~{hi}자. 사건과 인물과 결말 유지. 새로운 재회나 반복 장면 금지. 본문만 출력.\n'+scene
-                                  candidate=ask(models[0],p,2048)
+                                  candidate=ask(models[0],p, max(512,min(2048,int(target*0.85))))
                                   if candidate==scene:scene=None
                                   elif candidate:scene=candidate
                                   if scene and lo<=len(scene)<=hi and scene not in revised:
                                       revised.append(scene)
+                                      with open('revision-progress.json','w') as f:json.dump(revised,f,ensure_ascii=False)
                                       print('LONG_REVISION_SEGMENT',i,len(scene),flush=True)
                                       break
                               else:return 'BLOCKED_REVISION_SEGMENT_'+str(i)
@@ -133,6 +141,11 @@ jobs:
                           with open('long-revised.json','w') as f:json.dump(revised,f,ensure_ascii=False)
                           return review(revised,round_no+1)
                   return 'BLOCKED_INDEPENDENT_REVIEW'
+              if os.path.exists('long-revised.json'):
+                  with open('long-revised.json') as f: candidate=json.load(f)
+                  if isinstance(candidate,list) and len(candidate)==4 and all(isinstance(x,str) and x for x in candidate) and len(set(candidate))==4 and 3900<=len('\n\n'.join(candidate))<=4700:
+                      print('LONG_REVISED_RESTORED',len('\n\n'.join(candidate)),flush=True)
+                      return review(candidate,1)
               for i in range(8):
                   used=len('\n\n'.join(parts))
                   remaining=4300-used-(2 if parts else 0)
