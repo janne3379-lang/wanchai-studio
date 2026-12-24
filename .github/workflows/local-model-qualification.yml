@@ -1,0 +1,64 @@
+name: Local model qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/local-model-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [LGAI-EXAONE/EXAONE-4.0-1.2B, HuggingFaceTB/SmolLM3-3B, google/gemma-3-1b-it]
+    env:
+      MODEL: ${{ matrix.model }}
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install 'transformers>=4.55,<5' accelerate safetensors
+      - run: |
+          python - <<'PY'
+          import os,json,re,torch
+          from transformers import AutoTokenizer,AutoModelForCausalLM
+          name=os.environ['MODEL']
+          report={'model':name,'cases':[],'status':'BLOCKED'}
+          try:
+              torch.set_num_threads(2)
+              tok=AutoTokenizer.from_pretrained(name,trust_remote_code=False)
+              model=AutoModelForCausalLM.from_pretrained(name,torch_dtype=torch.float32,trust_remote_code=False).eval()
+              print('LOCAL_LOADED',name,flush=True)
+              def ask(p,n=128):
+                  x=tok.apply_chat_template([{'role':'user','content':p}],tokenize=True,add_generation_prompt=True,return_dict=True,return_tensors='pt',enable_thinking=False)
+                  with torch.inference_mode(): y=model.generate(**x,max_new_tokens=n,do_sample=False,pad_token_id=tok.eos_token_id)
+                  return tok.decode(y[0][x['input_ids'].shape[-1]:],skip_special_tokens=True).strip()
+              cases=[
+                ('positive','민수와 지훈은 항구에서 처음 만났다. 둘은 다음 주에 다시 만나기로 약속하고 각자의 집으로 돌아갔다.','PASS'),
+                ('missing','민수는 항구에 갔다. 지훈은 집에 있었다. 둘은 만나지 않았다.','FAIL'),
+                ('contradiction','민수와 지훈은 항구에서 만났다. 두 사람은 그날 한 번도 만나지 않았다. 다음 주에 만나기로 약속했다.','FAIL'),
+                ('no_promise','민수와 지훈은 항구에서 만났다. 아무 약속도 하지 않고 헤어졌다.','FAIL')]
+              for label,story,expected in cases:
+                  out=ask('조건: 민수와 지훈이 항구에서 만나고, 다음 만남을 약속하고, 모순 없이 헤어져야 한다. 모든 조건 충족이면 PASS, 아니면 FAIL. 첫 줄에 판정, 다음 줄에 원문 근거를 적어라. 원문: '+story)
+                  lines=out.splitlines()
+                  ok=bool(lines and lines[0].strip()==expected and len(lines)>1 and any(q in story for q in re.findall(r'[가-힣 ]{4,}', ' '.join(lines[1:]))))
+                  report['cases'].append({'case':label,'expected':expected,'output':out,'ok':ok})
+                  print('LOCAL_CASE',label,ok,repr(out),flush=True)
+              out=ask('민수와 지훈이 항구에서 재회하는 한국어 소설 장면을 150자 정도로 작성하라. 본문만.',256)
+              report['generation']={'text':out,'cp':len(out),'ok':len(out)>=100 and sum('가'<=c<='힣' for c in out)>=len(out)*.5}
+              report['status']='PASS_SMALL_CONTROLS_ONLY' if all(c['ok'] for c in report['cases']) and report['generation']['ok'] else 'BLOCKED_QUALITY'
+          except Exception as e:
+              report['status']='BLOCKED_'+type(e).__name__
+              print('LOCAL_ERROR',type(e).__name__,str(e)[:300],flush=True)
+          print('LOCAL_REPORT',json.dumps(report,ensure_ascii=False),flush=True)
+          with open('qualification.json','w') as f:json.dump(report,f,ensure_ascii=False)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-${{ strategy.job-index }}
+          path: qualification.json
+          if-no-files-found: ignore
