@@ -61,10 +61,15 @@ jobs:
                   nonlocal exhausted
                   if exhausted or time.monotonic()-started>900:return None
                   payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':min(2048,budget) if not review else 1024}
-                  req=urllib.request.Request('https://models.github.ai/inference/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
+                  req=urllib.request.Request('https://models.github.ai/inference/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json','Accept':'application/json','X-GitHub-Api-Version':'2022-11-28'})
                   try:
                       signal.alarm(90)
-                      with urllib.request.urlopen(req,timeout=80) as r:result=json.load(r)
+                      with urllib.request.urlopen(req,timeout=80) as r:
+                          raw=r.read()
+                          try:result=json.loads(raw)
+                          except ValueError:
+                              print('LONG_GITHUB_NONJSON',r.status,r.headers.get('Content-Type'),len(raw),flush=True)
+                              return None
                   except urllib.error.HTTPError as e:
                       print('LONG_GITHUB_HTTP',model,e.code,flush=True)
                       if e.code in (401,403,429):exhausted=True
