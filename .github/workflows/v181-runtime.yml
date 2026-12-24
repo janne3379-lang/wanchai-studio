@@ -1,0 +1,45 @@
+name: V181 acceptance synthetic runtime
+on:
+  push:
+    paths:
+      - '.github/workflows/v181-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bda2a7c18bfc28b829bba76a2c500c3e0a8ae101
+          persist-credentials: false
+      - name: Execute exact source in headless browser
+        run: |
+          test "$(git hash-object studio-v181.html)" = "fe7b761484b1faac664ae17ab9c415d7522e0402"
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          cat > acceptance.cjs <<'JS'
+          const {chromium}=require('playwright');
+          const {pathToFileURL}=require('node:url');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            try{
+              const page=await browser.newPage();
+              const errors=[];
+              page.on('pageerror',e=>errors.push(e.message));
+              await page.route('**/*',route=>route.request().url().startsWith('file:')?route.continue():route.abort());
+              await page.goto(pathToFileURL(process.cwd()+'/studio-v181.html').href);
+              console.log('BOOT_ERRORS',JSON.stringify(errors));
+              if(errors.length)throw Error('BOOT_FAILED');
+              const gate=await page.evaluate(()=>({allowed:v181Allowed('openai/gpt-oss-20b:free'),china:v181Allowed('qwen/qwen3:free'),paid:v181Allowed('openai/gpt-oss-20b')}));
+              if(!gate.allowed||gate.china||gate.paid)throw Error('ALLOWLIST_FAILED');
+              console.log('HOSTED_GATE',JSON.stringify(gate));
+              const report=await page.evaluate(async()=>await v179Preflight(x=>sha256bytes(new TextEncoder().encode(x))));
+              console.log('PREFLIGHT',JSON.stringify(report));
+              if(errors.length||report.status!=='SYNTHETIC_PREFLIGHT_PASS_ONLY')process.exitCode=1;
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node acceptance.cjs
