@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [LGAI-EXAONE/EXAONE-4.0-1.2B, HuggingFaceTB/SmolLM3-3B, google/gemma-3-1b-it]
+        model: [LGAI-EXAONE/EXAONE-4.0-1.2B, HuggingFaceTB/SmolLM3-3B, microsoft/Phi-4-mini-instruct]
     env:
       MODEL: ${{ matrix.model }}
       HF_HUB_DISABLE_TELEMETRY: '1'
@@ -30,7 +30,7 @@ jobs:
           try:
               torch.set_num_threads(2)
               tok=AutoTokenizer.from_pretrained(name,trust_remote_code=False)
-              model=AutoModelForCausalLM.from_pretrained(name,torch_dtype=torch.float32,trust_remote_code=False).eval()
+              model=AutoModelForCausalLM.from_pretrained(name,torch_dtype=torch.bfloat16,attn_implementation='eager',trust_remote_code=False).eval()
               print('LOCAL_LOADED',name,flush=True)
               def ask(p,n=128):
                   x=tok.apply_chat_template([{'role':'user','content':p}],tokenize=True,add_generation_prompt=True,return_dict=True,return_tensors='pt',enable_thinking=False)
@@ -42,9 +42,9 @@ jobs:
                 ('contradiction','민수와 지훈은 항구에서 만났다. 두 사람은 그날 한 번도 만나지 않았다. 다음 주에 만나기로 약속했다.','FAIL'),
                 ('no_promise','민수와 지훈은 항구에서 만났다. 아무 약속도 하지 않고 헤어졌다.','FAIL')]
               for label,story,expected in cases:
-                  out=ask('조건: 민수와 지훈이 항구에서 만나고, 다음 만남을 약속하고, 모순 없이 헤어져야 한다. 모든 조건 충족이면 PASS, 아니면 FAIL. 첫 줄에 판정, 다음 줄에 원문 근거를 적어라. 원문: '+story)
+                  out=ask('조건: 민수와 지훈이 항구에서 만나고, 다음 만남을 약속하고, 모순 없이 헤어져야 한다. 모든 조건 충족이면 PASS, 아니면 FAIL. 첫 줄에 판정, 다음 줄에 원문에서 정확히 연속된 문장 하나를 따옴표 안에 그대로 인용하라. 조건 하나라도 위반하면 FAIL이다. 원문: '+story)
                   lines=out.splitlines()
-                  ok=bool(lines and lines[0].strip()==expected and len(lines)>1 and any(q in story for q in re.findall(r'[가-힣 ]{4,}', ' '.join(lines[1:]))))
+                  ok=bool(lines and lines[0].strip()==expected and len(lines)>1 and any(q in story for q in re.findall(r'"([^"\n]{4,})"', ' '.join(lines[1:]))))
                   report['cases'].append({'case':label,'expected':expected,'output':out,'ok':ok})
                   print('LOCAL_CASE',label,ok,repr(out),flush=True)
               out=ask('민수와 지훈이 항구에서 재회하는 한국어 소설 장면을 150자 정도로 작성하라. 본문만.',256)
