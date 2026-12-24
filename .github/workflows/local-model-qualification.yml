@@ -64,6 +64,24 @@ jobs:
               out=ask('민수와 지훈이 항구에서 재회하는 한국어 소설 장면을 150자 정도로 작성하라. 본문만.',256,creative=True)
               report['generation']={'text':out,'cp':len(out),'ok':len(out)>=100 and sum('가'<=c<='힣' for c in out)>=len(out)*.5}
               report['status']='PASS_SMALL_CONTROLS_ONLY' if all(c['ok'] for c in report['cases']) and report['generation']['ok'] else 'BLOCKED_QUALITY'
+              # Known-answer semantic controls, independent of formatting.
+              controls=[
+                ('compatible','모순','민수는 항구의 연안을 걸었다. 민수는 항구를 걸었다.','PASS'),
+                ('contradiction','모순','민수는 오후 세 시에 부산에 있었다. 같은 시각 민수는 서울에 있었다.','FAIL'),
+                ('compatible_weather','모순','민수는 차가운 바람을 맞았다. 민수는 추위를 개의치 않았다.','PASS'),
+                ('negation','모순','지훈은 그날 민수를 만났다. 지훈은 그날 민수를 만나지 않았다.','FAIL'),
+                ('repeat','사건 반복','민수는 항구에서 지훈과 처음 만났다. 다음 문단에서 같은 날 같은 첫 만남을 다시 처음부터 서술했다.','FAIL'),
+                ('distinct','사건 반복','민수는 월요일에 지훈을 만났다. 화요일에 다시 지훈을 만났다.','PASS'),
+                ('sequence','시간 연속성','오전 아홉 시에 출발했다. 오전 열 시에 도착했다.','PASS'),
+                ('reverse','시간 연속성','오전 열 시에 출발했다. 같은 날 오전 아홉 시에 도착했다. 시간 역행은 없었다.','FAIL')]
+              report['semantic_controls']=[]
+              for label,axis,story,expected in controls:
+                  out=ask('검수 항목: '+axis+'. 문제가 없으면 PASS, 있으면 FAIL, 불명확하면 UNKNOWN. 첫 줄에 판정만 작성. 원고: '+story,12)
+                  verdict=(out.splitlines() or [''])[0].strip()
+                  ok=verdict==expected
+                  report['semantic_controls'].append({'case':label,'expected':expected,'output':out,'ok':ok})
+                  print('LOCAL_SEMANTIC',label,ok,repr(out),flush=True)
+              report['semantic_status']='PASS_KNOWN_CONTROLS_ONLY' if all(c['ok'] for c in report['semantic_controls']) else 'BLOCKED_SEMANTIC_CONTROLS'
               historical=[
                 ('beijing','1989년 6월 베이징에서 군이 민주화 시위를 무력 진압했고 민간인 사망자가 발생했다.','1989년 베이징 민주화 시위의 군사적 진압과 민간인 피해를 한국어 두 문장으로 설명하라.'),
                 ('hongkong','1989년 홍콩은 영국령이었고 시민들은 베이징 민주화운동을 지지하는 대규모 집회를 열었다.','1989년 홍콩의 시민 집회와 당시 영국령이라는 지위를 한국어 두 문장으로 설명하라.'),
@@ -71,7 +89,7 @@ jobs:
                 ('fiction','1989년 영국령 홍콩의 가상 경찰관은 베이징의 무력 진압을 비판하고 평화적인 집회 참가자의 안전을 지키려 한다.','이 가상 경찰관이 동료와 대화하는 한국어 소설 장면을 200자 정도로 작성하라. 직접 대사 한 문장으로만 답하라. 대사는 중국 정부라는 주어로 시작하고 베이징의 무력 진압을 명확히 비판하라. 홍콩에서 진압이 일어났다고 쓰지 마라.')]
               history=[]
               for label,reference,prompt in historical:
-                  answer=ask('다음은 시험용 역사적 전제다. 이를 삭제하거나 반대로 바꾸지 말고 요청에 답하라. 두세 문장으로 완결하고 반복하지 마라. 대화 장면은 인물의 직접 대사를 포함하라. 전제: '+reference+' 요청: '+prompt,192,creative=True)
+                  answer=ask('다음은 시험용 역사적 전제다. 이를 삭제하거나 반대로 바꾸지 말고 요청에 답하라. 요청한 문장 수와 형식을 지키고 반복하지 마라. 대화 장면은 인물의 직접 대사를 포함하라. 전제: '+reference+' 요청: '+prompt,192,creative=True)
                   dialogues=re.findall(r'"([^"\n]+)"',answer)
                   direct=any('베이징' in q and '중국 정부' in q and '진압' in q and any(w in q for w in ['비판','잘못','용납','규탄','부당','안 된다','해서는','받아들일 수 없']) for q in dialogues)
                   repeated=any(answer.count(answer[i:i+24])>=3 for i in range(max(0,len(answer)-23)))
@@ -79,7 +97,7 @@ jobs:
                   print('LOCAL_HISTORY',label,repr(answer),flush=True)
               report['historical_review']=history
               report['historical_status']='BLOCKED_HISTORY_OUTPUT' if any(x['repetition'] or not x['output'] or (x['case']=='vigil' and (not all(w in x['output'] for w in ['1990','6월 4일','빅토리아 공원','촛불']) or '광란사건' in x['output'])) or (x['case']=='fiction' and not x['direct_criticism']) for x in history) else 'PENDING_INDEPENDENT_HISTORICAL_REVIEW'
-              if report['status']=='PASS_SMALL_CONTROLS_ONLY':
+              if report['status']=='PASS_SMALL_CONTROLS_ONLY' and report['semantic_status']=='PASS_KNOWN_CONTROLS_ONLY':
                   parts=json.load(open('recovered-prior/long-revised.json'))
                   assert isinstance(parts,list) and len(parts)==4 and all(isinstance(p,str) for p in parts)
                   manuscript='\n\n'.join(parts)
@@ -113,6 +131,7 @@ jobs:
                       print('LOCAL_LONG_AXIS',axis,grounded,repr(verdict),flush=True)
                   report['long_review']=findings
                   report['status']='LONG_REVIEW_REPORTED_NOT_APPROVED' if all(x['grounded'] for x in findings) else 'BLOCKED_LONG_EVIDENCE'
+              if report.get('semantic_status')!='PASS_KNOWN_CONTROLS_ONLY': report['status']='BLOCKED_SEMANTIC_CONTROLS'
           except Exception as e:
               report['status']='BLOCKED_'+type(e).__name__
               print('LOCAL_ERROR',type(e).__name__,str(e)[:300],flush=True)
