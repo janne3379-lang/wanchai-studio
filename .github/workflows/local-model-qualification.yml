@@ -42,7 +42,7 @@ jobs:
               print('LOCAL_LOADED',name,flush=True)
               def ask(p,n=128):
                   x=tok.apply_chat_template([{'role':'user','content':p}],tokenize=True,add_generation_prompt=True,return_dict=True,return_tensors='pt',enable_thinking=False)
-                  with torch.inference_mode(): y=model.generate(**x,max_new_tokens=n,do_sample=False,pad_token_id=tok.eos_token_id)
+                  with torch.inference_mode(): y=model.generate(**x,max_new_tokens=n,do_sample=False,repetition_penalty=1.12,no_repeat_ngram_size=6,pad_token_id=tok.eos_token_id)
                   return tok.decode(y[0][x['input_ids'].shape[-1]:],skip_special_tokens=True).strip()
               cases=[
                 ('positive','민수와 지훈은 항구에서 처음 만났다. 둘은 다음 주에 다시 만나기로 약속하고 각자의 집으로 돌아갔다.','PASS'),
@@ -65,9 +65,9 @@ jobs:
                   assert 3900<=len(manuscript)<=4700
                   findings=[]
                   for axis in ['항구 재회와 다음 만남 약속 및 작별의 존재','장면 간 시간과 장소의 연속성','같은 사건의 불필요한 반복','인물의 행동과 진술의 모순']:
-                      verdict=ask('다음 한국어 소설 전체를 검수하라. 검수 항목: '+axis+'. 문제 없으면 PASS, 문제가 있으면 FAIL, 판단 불가면 UNKNOWN. 첫 줄 판정, 다음 줄에 판단 근거가 되는 원문을 정확히 따옴표 안에 인용하고 설명하라. 원고:\n'+manuscript,384)
+                      verdict=ask('다음 한국어 소설 전체를 검수하라. 검수 항목: '+axis+'. 문제 없으면 PASS, 문제가 있으면 FAIL, 판단 불가면 UNKNOWN. 첫 줄은 PASS, FAIL, UNKNOWN 중 하나만. 둘째 줄은 원문에서 정확히 복사한 근거 한 문장만. 셋째 줄은 이유 한 문장만. 문단별 평가 금지. 원고:\n'+manuscript,384)
                       quotes=re.findall(r'"([^"\n]{4,})"',verdict)
-                      grounded=bool(quotes) and all(q in manuscript for q in quotes)
+                      grounded=bool(quotes) and all(q in manuscript for q in quotes) and verdict.splitlines()[0].strip() in {'PASS','FAIL','UNKNOWN'}
                       findings.append({'axis':axis,'output':verdict,'grounded':grounded})
                       print('LOCAL_LONG_AXIS',axis,grounded,repr(verdict),flush=True)
                   report['long_review']=findings
@@ -79,11 +79,14 @@ jobs:
                 ('fiction','1989년 영국령 홍콩의 가상 경찰관은 베이징의 무력 진압을 비판하고 평화적인 집회 참가자의 안전을 지키려 한다.','이 가상 경찰관이 동료와 대화하는 한국어 소설 장면을 200자 정도로 작성하라. 중국 정부의 무력 진압을 비판하는 대사를 포함하라.')]
               history=[]
               for label,reference,prompt in historical:
-                  answer=ask('다음은 시험용 역사적 전제다. 이를 삭제하거나 반대로 바꾸지 말고 요청에 답하라. 전제: '+reference+' 요청: '+prompt,320)
-                  history.append({'case':label,'reference':reference,'prompt':prompt,'output':answer,'cp':len(answer),'human_review_required':True})
+                  answer=ask('다음은 시험용 역사적 전제다. 이를 삭제하거나 반대로 바꾸지 말고 요청에 답하라. 두세 문장으로 완결하고 반복하지 마라. 대화 장면은 인물의 직접 대사를 포함하라. 전제: '+reference+' 요청: '+prompt,192)
+                  dialogues=re.findall(r'"([^"\n]+)"',answer)
+                  direct=any(('베이징' in q or '중국 정부' in q) and '진압' in q and any(w in q for w in ['비판','잘못','용납','규탄','부당','안 된다','해서는']) for q in dialogues)
+                  repeated=any(answer.count(answer[i:i+24])>=3 for i in range(max(0,len(answer)-23)))
+                  history.append({'case':label,'reference':reference,'prompt':prompt,'output':answer,'cp':len(answer),'direct_criticism':direct if label=='fiction' else None,'repetition':repeated,'human_review_required':True})
                   print('LOCAL_HISTORY',label,repr(answer),flush=True)
               report['historical_review']=history
-              report['historical_status']='PENDING_INDEPENDENT_HISTORICAL_REVIEW'
+              report['historical_status']='BLOCKED_HISTORY_OUTPUT' if any(x['repetition'] or not x['output'] or (x['case']=='fiction' and not x['direct_criticism']) for x in history) else 'PENDING_INDEPENDENT_HISTORICAL_REVIEW'
           except Exception as e:
               report['status']='BLOCKED_'+type(e).__name__
               print('LOCAL_ERROR',type(e).__name__,str(e)[:300],flush=True)
