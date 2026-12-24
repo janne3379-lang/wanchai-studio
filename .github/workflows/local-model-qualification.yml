@@ -4,6 +4,9 @@ on:
     paths:
       - '.github/workflows/local-model-qualification.yml'
   workflow_dispatch:
+concurrency:
+  group: local-model-qualification
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
