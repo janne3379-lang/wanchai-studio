@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [HuggingFaceTB/SmolLM3-3B]
+        model: [microsoft/Phi-4-mini-instruct]
     env:
       MODEL: ${{ matrix.model }}
       HF_HUB_DISABLE_TELEMETRY: '1'
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface/hub
-          key: smollm3-hub-v1-${{ runner.os }}
+          key: phi4mini-hub-v1-${{ runner.os }}
       - run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
           python -m pip install 'transformers>=4.55,<5' accelerate safetensors
@@ -42,7 +42,7 @@ jobs:
           name=os.environ['MODEL']
           report={'model':name,'cases':[],'status':'BLOCKED'}
           try:
-              if name not in {'HuggingFaceTB/SmolLM3-3B'}: raise ValueError('MODEL_ORIGIN_NOT_APPROVED')
+              if name not in {'microsoft/Phi-4-mini-instruct'}: raise ValueError('MODEL_ORIGIN_NOT_APPROVED')
               torch.set_num_threads(2)
               tok=AutoTokenizer.from_pretrained(name,trust_remote_code=False)
               model=AutoModelForCausalLM.from_pretrained(name,torch_dtype=torch.bfloat16,attn_implementation='eager',trust_remote_code=False).eval()
@@ -50,7 +50,7 @@ jobs:
               started=time.monotonic()
               def ask(p,n=128,creative=False):
                   if time.monotonic()-started>900: raise TimeoutError('INFERENCE_BUDGET_EXHAUSTED')
-                  x=tok.apply_chat_template([{'role':'user','content':p}],tokenize=True,add_generation_prompt=True,return_dict=True,return_tensors='pt',enable_thinking=False)
+                  x=tok.apply_chat_template([{'role':'user','content':p}],tokenize=True,add_generation_prompt=True,return_dict=True,return_tensors='pt')
                   with torch.inference_mode(): y=model.generate(**x,max_new_tokens=n,max_time=90,do_sample=False,repetition_penalty=1.12 if creative else 1.0,no_repeat_ngram_size=6 if creative else 0,pad_token_id=tok.eos_token_id)
                   return tok.decode(y[0][x['input_ids'].shape[-1]:],skip_special_tokens=True).strip()
               cases=[
@@ -79,7 +79,7 @@ jobs:
                 ('reverse','시간 연속성','오전 열 시에 출발했다. 같은 날 오전 아홉 시에 도착했다. 시간 역행은 없었다.','FAIL')]
               report['semantic_controls']=[]
               for label,axis,story,expected in controls:
-                  out=ask('검수 항목: '+axis+'. 문제가 없으면 PASS, 있으면 FAIL, 불명확하면 UNKNOWN. 첫 줄에 판정만 작성. 원고: '+story,12)
+                  out=ask('검수 항목: '+axis+'. 해당 항목에 실제 결함이 있을 때만 FAIL. 정상적인 서술은 PASS. 판단 불가면 UNKNOWN. 첫 줄에 판정만 작성. 원고: '+story,12)
                   verdict=(out.splitlines() or [''])[0].strip()
                   ok=verdict==expected
                   report['semantic_controls'].append({'case':label,'expected':expected,'output':out,'ok':ok})
