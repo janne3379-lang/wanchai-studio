@@ -40,11 +40,13 @@ jobs:
                   if time.monotonic()-started>480:return None
                   payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':max(128,min(2048,budget)),'reasoning':{'enabled':False},'provider':{'allow_fallbacks':True,'max_price':{'prompt':0,'completion':0,'request':0}}}
                   if review:payload.pop('reasoning',None)
-                  if review:payload['max_tokens']=1024
+                  if review:
+                      payload['max_tokens']=8192
+                      if model.startswith('nvidia/'):payload['reasoning']={'enabled':False}
                   req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
                   try:
-                      signal.alarm(55)
-                      with urllib.request.urlopen(req,timeout=45) as r: result=json.load(r)
+                      signal.alarm(100 if review else 55)
+                      with urllib.request.urlopen(req,timeout=90 if review else 45) as r: result=json.load(r)
                   except urllib.error.HTTPError as e:
                       raw=e.read(8192).decode('utf-8','replace')
                       try:
@@ -64,7 +66,7 @@ jobs:
                       return None
                   c=result['choices'][0]
                   t=(c['message'].get('content') or '').strip()
-                  print('LONG_RESULT',model,len(t),c.get('finish_reason'),flush=True)
+                  print('LONG_RESULT',model,len(t),c.get('finish_reason'),result.get('usage',{}).get('completion_tokens_details',{}),flush=True)
                   return t if c.get('finish_reason')=='stop' and t and (review or sum('가'<=x<='힣' for x in t)>=len(t)*0.5) else None
               import re
               # Accept complete scenes of variable size, including oversize first scenes.
@@ -79,7 +81,7 @@ jobs:
               def review(parts):
                   manuscript='\n\n'.join(parts)
                   print('LONG_TOTAL',len(manuscript),flush=True)
-                  for reviewer in list(dict.fromkeys(['prime-intellect/intellect-4:free','google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free']+sorted(m for m in allowed if m.split('/')[0] in ('google','meta-llama','mistralai','openai','prime-intellect','nvidia','allenai','cohere') and m!=models[0] and not any(x in m for x in ('embed','guard','vision','audio'))))):
+                  for reviewer in list(dict.fromkeys(['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','nvidia/nemotron-3.5-super-vl:free','prime-intellect/intellect-4:free','google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free']+sorted(m for m in allowed if m.split('/')[0] in ('google','meta-llama','mistralai','openai','prime-intellect','nvidia','allenai','cohere') and m!=models[0] and not any(x in m for x in ('embed','guard','vision','audio'))))):
                       if reviewer not in allowed:continue
                       prompt='다음 한국어 소설을 독립 검수하라. 인물 민수와 지훈의 항구 재회, 사건의 연속성, 반복 장면 없음, 모순 없음, 재회 약속과 작별 결말을 각각 확인하라. 모두 충족할 때만 PASS, 하나라도 부족하면 FAIL로 첫 줄에 적고 다음 줄에 구체적 근거를 한국어로 설명하라.\n'+manuscript
                       t=ask(reviewer,prompt,2048,review=True)
