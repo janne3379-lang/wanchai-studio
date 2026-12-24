@@ -12,7 +12,7 @@ concurrency:
 jobs:
   long:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 20
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
     steps:
@@ -37,7 +37,7 @@ jobs:
               allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
               models=['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free']
               def ask(model,prompt,budget=2048,review=False):
-                  if time.monotonic()-started>720:return None
+                  if time.monotonic()-started>900:return None
                   payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':max(128,min(2048,budget)),'reasoning':{'enabled':False},'provider':{'allow_fallbacks':True,'max_price':{'prompt':0,'completion':0,'request':0}}}
                   if review:payload.pop('reasoning',None)
                   if review:
@@ -95,14 +95,19 @@ jobs:
                           for i,beat in enumerate(beats):
                               used=len('\n\n'.join(revised))+(2 if revised else 0)
                               tail=3-i
-                              lo=max(975,3900-used-2*tail-1170*tail)
-                              hi=min(1170,4700-used-2*tail-975*tail)
+                              lo=max(650,3900-used-2*tail-1400*tail)
+                              hi=min(1400,4700-used-2*tail-650*tail)
                               if lo>hi:return 'BLOCKED_REVISION_BUDGET'
-                              for attempt in range(3):
-                                  p=f'한국어 소설의 다음 장면만 작성. 민수와 지훈. 사건: {beat}. {lo}~{hi}자, 목표 {(lo+hi)//2}자. 문단 3개 이하, 각 문단 3문장 이하. 이전 사건 반복 금지. 완결된 문장으로 끝내라. 검수 지적: {t}\n이전 장면: '+ '\n\n'.join(revised)
-                                  scene=ask(models[0],p,2048)
-                                  if scene and len(scene)>hi:
-                                      scene=ask(models[0],f'다음 장면만 {lo}~{hi}자로 압축하라. 사건과 마지막 문장을 유지하고 반복 설명을 삭제하라. 문단 2개 이하, 각 문단 3문장 이하. 본문만 출력.\n'+scene,2048)
+                              scene=None
+                              for attempt in range(5):
+                                  target=max(lo,min(hi,round((4300-used-2*tail)/(tail+1))))
+                                  if not scene:
+                                      p=f'한국어 소설 본문만 작성. 민수와 지훈. 이번 장면의 사건: {beat}. 목표 {target}자, 허용 {lo}~{hi}자. 충분한 행동과 대화로 전개하되 앞 장면의 사건은 다시 쓰지 마라. 검수 지적은 참고만 하고 답변에 인용하지 마라: {t}\n이전 장면: '+ '\n\n'.join(revised)
+                                  else:
+                                      mode='확장' if len(scene)<lo else '압축'
+                                      p=f'다음 소설 장면을 {mode}하여 {target}자 내외로 작성하라. 허용 {lo}~{hi}자. 사건과 인물과 결말 유지. 새로운 재회나 반복 장면 금지. 본문만 출력.\n'+scene
+                                  candidate=ask(models[0],p,2048)
+                                  if candidate:scene=candidate
                                   if scene and lo<=len(scene)<=hi and scene not in revised:
                                       revised.append(scene)
                                       print('LONG_REVISION_SEGMENT',i,len(scene),flush=True)
