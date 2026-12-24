@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
   actions: read
+  models: read
 concurrency:
   group: v180-live-cross-review
   cancel-in-progress: false
@@ -15,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GH_MODELS_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/cache/restore@v4
         with:
@@ -35,7 +36,7 @@ jobs:
         continue-on-error: true
         with:
           name: long-checkpoint
-          run-id: 51568708425
+          run-id: 51575597201
           github-token: ${{ github.token }}
           path: recovered-prior
       - run: |
@@ -51,42 +52,32 @@ jobs:
           from decimal import Decimal
           base='https://openrouter.ai/api/v1'
           def main():
-              key=os.environ.get('OPENROUTER_API_KEY','')
-              if not key: return 'BLOCKED_KEY'
-              with urllib.request.urlopen(base+'/models',timeout=30) as r: catalog=json.load(r)['data']
-              allowed={m['id'] for m in catalog if m['id'].endswith(':free') and all(Decimal(str(m.get('pricing',{}).get(k,'1')))==0 for k in ('prompt','completion'))}
-              models=['nvidia/nemotron-3.5-lightning:free','nvidia/nemotron-3-ultra-550b-a55b:free','google/gemma-4-26b-a4b-it:free','google/gemma-4-31b-it:free']
+              key=os.environ.get('GH_MODELS_TOKEN','')
+              if not key:return 'BLOCKED_KEY'
+              models=['openai/gpt-4.1-mini']
+              allowed=set(models+['openai/gpt-4.1','openai/gpt-4o-mini'])
+              exhausted=False
               def ask(model,prompt,budget=2048,review=False):
-                  if time.monotonic()-started>900:return None
-                  payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':max(128,min(2048,budget)),'reasoning':{'enabled':False},'provider':{'allow_fallbacks':True,'max_price':{'prompt':0,'completion':0,'request':0}}}
-                  if review:payload.pop('reasoning',None)
-                  if review:
-                      payload['max_tokens']=8192
-                      if model.startswith('nvidia/'):payload['reasoning']={'enabled':False}
-                  req=urllib.request.Request(base+'/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'})
+                  nonlocal exhausted
+                  if exhausted or time.monotonic()-started>900:return None
+                  payload={'model':model,'messages':[{'role':'user','content':prompt}],'max_tokens':min(2048,budget) if not review else 1024}
+                  req=urllib.request.Request('https://models.github.ai/inference/chat/completions',data=json.dumps(payload).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json','Accept':'application/vnd.github+json'})
                   try:
-                      signal.alarm(100 if review else 55)
-                      with urllib.request.urlopen(req,timeout=90 if review else 45) as r: result=json.load(r)
+                      signal.alarm(90)
+                      with urllib.request.urlopen(req,timeout=80) as r:result=json.load(r)
                   except urllib.error.HTTPError as e:
-                      raw=e.read(8192).decode('utf-8','replace')
-                      try:
-                          err=json.loads(raw).get('error',{})
-                          detail=str(err.get('message',''))[:500] if isinstance(err,dict) else ''
-                      except ValueError:detail='non-JSON error'
-                      print('LONG_HTTP',model,e.code,detail.replace(key,'[REDACTED]'),flush=True)
-                      if e.code in (400,404,408,429,500,502,503,504):return None
-                      raise
-                  except (TimeoutError,urllib.error.URLError) as e:
-                      print('LONG_TIMEOUT',model,type(e).__name__,flush=True)
+                      print('LONG_GITHUB_HTTP',model,e.code,flush=True)
+                      if e.code in (401,403,429):exhausted=True
                       return None
+                  except (TimeoutError,urllib.error.URLError):return None
                   finally:signal.alarm(0)
                   actual=result.get('model','')
-                  if actual.removesuffix(':free')!=model.removesuffix(':free'):
+                  if not (actual.split('/')[-1]==model.split('/')[-1] or actual.split('/')[-1].startswith(model.split('/')[-1]+'-')):
                       print('LONG_MODEL_MISMATCH',model,actual,flush=True)
                       return None
                   c=result['choices'][0]
                   t=(c['message'].get('content') or '').strip()
-                  print('LONG_RESULT',model,len(t),c.get('finish_reason'),result.get('usage',{}).get('completion_tokens_details',{}),flush=True)
+                  print('LONG_RESULT',model,len(t),c.get('finish_reason'),flush=True)
                   return t if c.get('finish_reason')=='stop' and t and (review or sum('가'<=x<='힣' for x in t)>=len(t)*0.5) else None
               import re
               # Accept complete scenes of variable size, including oversize first scenes.
