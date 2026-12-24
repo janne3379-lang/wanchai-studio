@@ -10,7 +10,7 @@ permissions:
 jobs:
   qualify:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +70,24 @@ jobs:
                       grounded=bool(quotes) and all(q in manuscript for q in quotes) and verdict.splitlines()[0].strip() in {'PASS','FAIL','UNKNOWN'}
                       findings.append({'axis':axis,'output':verdict,'grounded':grounded})
                       print('LOCAL_LONG_AXIS',axis,grounded,repr(verdict),flush=True)
+                  # Separate scene-level evidence extraction; never substitute for global review.
+                  scene_reports=[]
+                  for i,part in enumerate(parts):
+                      paragraphs=[p.strip() for p in part.split('\n\n') if p.strip()]
+                      if not paragraphs: paragraphs=[part]
+                      numbered='\n'.join(str(j+1)+': '+p for j,p in enumerate(paragraphs))
+                      output=ask('다음 장면에서 실제로 일어난 사건, 장소, 인물 행동을 최대 세 문장으로 요약하라. 추측 금지. 각 문장 앞에 근거 문단 번호를 [숫자]로 표시하라.\n'+numbered,192)
+                      ids=[int(x) for x in re.findall(r'\[(\d+)\]',output)]
+                      valid=bool(ids) and all(1<=j<=len(paragraphs) for j in ids)
+                      scene_reports.append({'scene':i+1,'output':output,'valid_ids':valid})
+                      print('LOCAL_SCENE',i+1,valid,repr(output),flush=True)
+                  report['scene_review']=scene_reports
+                  if all(x['valid_ids'] for x in scene_reports):
+                      packet='\n'.join('장면 '+str(x['scene'])+': '+x['output'] for x in scene_reports)
+                      for axis in ['필수 사건 누락','시간과 장소 연속성','동일 사건 반복','행동과 진술 모순']:
+                          out=ask('아래 장면 요약만 비교하라. 검수 항목: '+axis+'. PASS, FAIL, UNKNOWN 중 하나와 근거 장면 번호를 답하라. 정보가 부족하면 UNKNOWN.\n'+packet,128)
+                          print('LOCAL_CROSS_SCENE',axis,repr(out),flush=True)
+                          report.setdefault('cross_scene_review',[]).append({'axis':axis,'output':out})
                   report['long_review']=findings
                   report['status']='LONG_REVIEW_REPORTED_NOT_APPROVED' if all(x['grounded'] for x in findings) else 'BLOCKED_LONG_EVIDENCE'
               historical=[
