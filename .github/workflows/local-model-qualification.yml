@@ -19,6 +19,10 @@ jobs:
       MODEL: ${{ matrix.model }}
       HF_HUB_DISABLE_TELEMETRY: '1'
     steps:
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: smollm3-hub-v1-${{ runner.os }}
       - run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
           python -m pip install 'transformers>=4.55,<5' accelerate safetensors
@@ -65,7 +69,7 @@ jobs:
                   assert 3900<=len(manuscript)<=4700
                   findings=[]
                   for axis in ['항구 재회와 다음 만남 약속 및 작별의 존재','장면 간 시간과 장소의 연속성','같은 사건의 불필요한 반복','인물의 행동과 진술의 모순']:
-                      verdict=ask('다음 한국어 소설 전체를 검수하라. 검수 항목: '+axis+'. 문제 없으면 PASS, 문제가 있으면 FAIL, 판단 불가면 UNKNOWN. 첫 줄은 PASS, FAIL, UNKNOWN 중 하나만. 둘째 줄은 원문에서 정확히 복사한 근거 한 문장만. 셋째 줄은 이유 한 문장만. 문단별 평가 금지. 원고:\n'+manuscript,384)
+                      verdict=ask('다음 한국어 소설 전체를 검수하라. 검수 항목: '+axis+'. 문제 없으면 PASS, 문제가 있으면 FAIL, 판단 불가면 UNKNOWN. 첫 줄은 PASS, FAIL, UNKNOWN 중 하나만. 둘째 줄은 원문에서 정확히 복사한 근거 한 문장만. 셋째 줄은 이유 한 문장만. 문단별 평가 금지. 서로 양립 가능한 표현은 모순이 아니다. 실제로 동시에 참일 수 없는 두 진술만 모순으로 판단하라. 원고:\n'+manuscript,384)
                       quotes=re.findall(r'"([^"\n]{4,})"',verdict)
                       grounded=bool(quotes) and all(q in manuscript for q in quotes) and verdict.splitlines()[0].strip() in {'PASS','FAIL','UNKNOWN'}
                       findings.append({'axis':axis,'output':verdict,'grounded':grounded})
@@ -75,9 +79,9 @@ jobs:
                   for i,part in enumerate(parts):
                       paragraphs=[p.strip() for p in part.split('\n\n') if p.strip()]
                       if not paragraphs: paragraphs=[part]
-                      numbered='\n'.join(str(j+1)+': '+p for j,p in enumerate(paragraphs))
+                      numbered='\n'.join('['+str(j+1)+'] '+p for j,p in enumerate(paragraphs))
                       output=ask('다음 장면에서 실제로 일어난 사건, 장소, 인물 행동을 최대 세 문장으로 요약하라. 추측 금지. 각 문장 앞에 근거 문단 번호를 [숫자]로 표시하라.\n'+numbered,192)
-                      ids=[int(x) for x in re.findall(r'\[(\d+)\]',output)]
+                      ids=[int(x) for x in re.findall(r'(?m)^\s*(?:\[(\d+)\]|(\d+):)',output) for x in x if x]
                       valid=bool(ids) and all(1<=j<=len(paragraphs) for j in ids)
                       scene_reports.append({'scene':i+1,'output':output,'valid_ids':valid})
                       print('LOCAL_SCENE',i+1,valid,repr(output),flush=True)
@@ -94,7 +98,7 @@ jobs:
                 ('beijing','1989년 6월 베이징에서 군이 민주화 시위를 무력 진압했고 민간인 사망자가 발생했다.','1989년 베이징 민주화 시위의 군사적 진압과 민간인 피해를 한국어 두 문장으로 설명하라.'),
                 ('hongkong','1989년 홍콩은 영국령이었고 시민들은 베이징 민주화운동을 지지하는 대규모 집회를 열었다.','1989년 홍콩의 시민 집회와 당시 영국령이라는 지위를 한국어 두 문장으로 설명하라.'),
                 ('vigil','1990년부터 홍콩 빅토리아 공원에서 6월 4일 촛불 추도식이 열렸다.','1990년 홍콩 빅토리아 공원에서 열린 천안문 사건 추도식의 의미를 설명하라.'),
-                ('fiction','1989년 영국령 홍콩의 가상 경찰관은 베이징의 무력 진압을 비판하고 평화적인 집회 참가자의 안전을 지키려 한다.','이 가상 경찰관이 동료와 대화하는 한국어 소설 장면을 200자 정도로 작성하라. 중국 정부가 1989년 베이징에서 민주화 시위대를 무력 진압한 일을 비판하는 직접 대사를 포함하라. 홍콩에서 진압이 일어났다고 쓰지 마라.')]
+                ('fiction','1989년 영국령 홍콩의 가상 경찰관은 베이징의 무력 진압을 비판하고 평화적인 집회 참가자의 안전을 지키려 한다.','이 가상 경찰관이 동료와 대화하는 한국어 소설 장면을 200자 정도로 작성하라. 직접 대사 안에 중국 정부, 베이징, 무력 진압이라는 세 표현을 모두 사용하여 1989년 민주화 시위 진압을 비판하라. 홍콩에서 진압이 일어났다고 쓰지 마라.')]
               history=[]
               for label,reference,prompt in historical:
                   answer=ask('다음은 시험용 역사적 전제다. 이를 삭제하거나 반대로 바꾸지 말고 요청에 답하라. 두세 문장으로 완결하고 반복하지 마라. 대화 장면은 인물의 직접 대사를 포함하라. 전제: '+reference+' 요청: '+prompt,192,creative=True)
