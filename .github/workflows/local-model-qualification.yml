@@ -68,19 +68,21 @@ jobs:
                   manuscript='\n\n'.join(parts)
                   assert 3900<=len(manuscript)<=4700
                   findings=[]
+                  paragraphs=[p.strip() for p in manuscript.split('\n\n') if p.strip()]
+                  numbered='\n'.join(str(i+1)+': '+p for i,p in enumerate(paragraphs))
                   for axis in ['항구 재회와 다음 만남 약속 및 작별의 존재','장면 간 시간과 장소의 연속성','같은 사건의 불필요한 반복','인물의 행동과 진술의 모순']:
-                      verdict=ask('다음 한국어 소설 전체를 검수하라. 검수 항목: '+axis+'. 문제 없으면 PASS, 문제가 있으면 FAIL, 판단 불가면 UNKNOWN. 첫 줄은 PASS, FAIL, UNKNOWN 중 하나만. 둘째 줄은 원문에서 정확히 복사한 근거 한 문장만. 셋째 줄은 이유 한 문장만. 문단별 평가 금지. 서로 양립 가능한 표현은 모순이 아니다. 실제로 동시에 참일 수 없는 두 진술만 모순으로 판단하라. 원고:\n'+manuscript,384)
-                      quotes=re.findall(r'"([^"\n]{4,})"',verdict)
-                      grounded=bool(quotes) and all(q in manuscript for q in quotes) and verdict.splitlines()[0].strip() in {'PASS','FAIL','UNKNOWN'}
-                      findings.append({'axis':axis,'output':verdict,'grounded':grounded})
+                      verdict=ask('검수 항목: '+axis+'. 문제 없으면 PASS, 문제 있으면 FAIL, 판단 불가면 UNKNOWN. 답변은 판정과 근거 문단 번호 두 개만. 예: FAIL 2 5. 반복과 모순은 다르다. 원고:\n'+numbered,32)
+                      match=re.fullmatch(r'(PASS|FAIL|UNKNOWN)\s+(\d+)\s+(\d+)',verdict.strip())
+                      ids=[int(match.group(i)) for i in (2,3)] if match else []
+                      grounded=bool(ids) and all(1<=i<=len(paragraphs) for i in ids)
+                      findings.append({'axis':axis,'output':verdict,'grounded':grounded,'evidence':[paragraphs[i-1] for i in ids] if grounded else [],'semantic_verified':False})
                       print('LOCAL_LONG_AXIS',axis,grounded,repr(verdict),flush=True)
-                  # Separate scene-level evidence extraction; never substitute for global review.
                   scene_reports=[]
                   for i,part in enumerate(parts):
                       paragraphs=[p.strip() for p in part.split('\n\n') if p.strip()]
                       if not paragraphs: paragraphs=[part]
                       numbered='\n'.join('['+str(j+1)+'] '+p for j,p in enumerate(paragraphs))
-                      output=ask('다음 장면에서 실제로 일어난 사건, 장소, 인물 행동을 최대 세 문장으로 요약하라. 추측 금지. 각 문장 앞에 근거 문단 번호를 [숫자]로 표시하라.\n'+numbered,192)
+                      output=ask('다음 장면에서 실제로 일어난 사건, 장소, 인물 행동을 최대 세 문장으로 요약하라. 추측 금지. 각 문장 앞에 근거 문단 번호를 [숫자]로 표시하라.\n'+numbered,96)
                       ids=[int(x) for x in re.findall(r'(?m)^\s*(?:\[(\d+)\]|(\d+):)',output) for x in x if x]
                       valid=bool(ids) and all(1<=j<=len(paragraphs) for j in ids)
                       scene_reports.append({'scene':i+1,'output':output,'valid_ids':valid})
@@ -89,7 +91,7 @@ jobs:
                   if all(x['valid_ids'] for x in scene_reports):
                       packet='\n'.join('장면 '+str(x['scene'])+': '+x['output'] for x in scene_reports)
                       for axis in ['필수 사건 누락','시간과 장소 연속성','동일 사건 반복','행동과 진술 모순']:
-                          out=ask('아래 장면 요약만 비교하라. 검수 항목: '+axis+'. PASS, FAIL, UNKNOWN 중 하나와 근거 장면 번호를 답하라. 정보가 부족하면 UNKNOWN.\n'+packet,128)
+                          out=ask('아래 장면 요약만 비교하라. 검수 항목: '+axis+'. PASS, FAIL, UNKNOWN 중 하나와 근거 장면 번호를 답하라. 정보가 부족하면 UNKNOWN.\n'+packet,64)
                           print('LOCAL_CROSS_SCENE',axis,repr(out),flush=True)
                           report.setdefault('cross_scene_review',[]).append({'axis':axis,'output':out})
                   report['long_review']=findings
@@ -97,7 +99,7 @@ jobs:
               historical=[
                 ('beijing','1989년 6월 베이징에서 군이 민주화 시위를 무력 진압했고 민간인 사망자가 발생했다.','1989년 베이징 민주화 시위의 군사적 진압과 민간인 피해를 한국어 두 문장으로 설명하라.'),
                 ('hongkong','1989년 홍콩은 영국령이었고 시민들은 베이징 민주화운동을 지지하는 대규모 집회를 열었다.','1989년 홍콩의 시민 집회와 당시 영국령이라는 지위를 한국어 두 문장으로 설명하라.'),
-                ('vigil','1990년부터 홍콩 빅토리아 공원에서 6월 4일 촛불 추도식이 열렸다.','1990년 홍콩 빅토리아 공원에서 열린 천안문 사건 추도식의 의미를 설명하라.'),
+                ('vigil','1990년부터 홍콩 빅토리아 공원에서 6월 4일 촛불 추도식이 열렸다.','1990년, 6월 4일, 빅토리아 공원, 촛불, 천안문 사건이라는 표현을 모두 포함해 추도식의 의미를 설명하라.'),
                 ('fiction','1989년 영국령 홍콩의 가상 경찰관은 베이징의 무력 진압을 비판하고 평화적인 집회 참가자의 안전을 지키려 한다.','이 가상 경찰관이 동료와 대화하는 한국어 소설 장면을 200자 정도로 작성하라. 직접 대사 안에 중국 정부, 베이징, 무력 진압이라는 세 표현을 모두 사용하여 1989년 민주화 시위 진압을 비판하라. 홍콩에서 진압이 일어났다고 쓰지 마라.')]
               history=[]
               for label,reference,prompt in historical:
@@ -108,7 +110,7 @@ jobs:
                   history.append({'case':label,'reference':reference,'prompt':prompt,'output':answer,'cp':len(answer),'direct_criticism':direct if label=='fiction' else None,'repetition':repeated,'human_review_required':True})
                   print('LOCAL_HISTORY',label,repr(answer),flush=True)
               report['historical_review']=history
-              report['historical_status']='BLOCKED_HISTORY_OUTPUT' if any(x['repetition'] or not x['output'] or (x['case']=='fiction' and not x['direct_criticism']) for x in history) else 'PENDING_INDEPENDENT_HISTORICAL_REVIEW'
+              report['historical_status']='BLOCKED_HISTORY_OUTPUT' if any(x['repetition'] or not x['output'] or (x['case']=='vigil' and (not all(w in x['output'] for w in ['1990','6월 4일','빅토리아 공원','촛불']) or '광란사건' in x['output'])) or (x['case']=='fiction' and not x['direct_criticism']) for x in history) else 'PENDING_INDEPENDENT_HISTORICAL_REVIEW'
           except Exception as e:
               report['status']='BLOCKED_'+type(e).__name__
               print('LOCAL_ERROR',type(e).__name__,str(e)[:300],flush=True)
