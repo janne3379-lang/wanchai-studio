@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: v180-live-cross-review
   cancel-in-progress: false
@@ -18,13 +19,29 @@ jobs:
     steps:
       - uses: actions/cache/restore@v4
         with:
-          path: |
-            long-checkpoint.json
-            long-revised.json
-            revision-progress.json
+          path: long-checkpoint.json
           key: long-synthetic-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             long-synthetic-v2-
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            long-revised.json
+            revision-progress.json
+          key: long-revision-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            long-revision-v1-
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: long-checkpoint
+          run-id: 51568708425
+          github-token: ${{ github.token }}
+          path: recovered-prior
+      - run: |
+          for f in long-checkpoint.json long-revised.json; do
+            if [ ! -s "$f" ] && [ -s "recovered-prior/$f" ]; then cp "recovered-prior/$f" "$f"; fi
+          done
       - run: |
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error,signal,time
@@ -184,6 +201,13 @@ jobs:
         with:
           path: long-checkpoint.json
           key: long-synthetic-v2-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        if: always() && (hashFiles('long-revised.json') != '' || hashFiles('revision-progress.json') != '')
+        with:
+          path: |
+            long-revised.json
+            revision-progress.json
+          key: long-revision-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
