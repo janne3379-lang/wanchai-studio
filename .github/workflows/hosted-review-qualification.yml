@@ -1,0 +1,51 @@
+name: Hosted reviewer qualification
+on:
+  push:
+    paths:
+      - '.github/workflows/hosted-review-qualification.yml'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: hosted-review-qualification
+  cancel-in-progress: true
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51689247002" --jq .status)" != completed ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/51689247002/cancel"
+          fi
+      - env:
+          OR_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request,urllib.error
+          base='https://openrouter.ai/api/v1/'
+          allowed=['nvidia/nemotron-3-nano-30b-a3b:free','nvidia/nemotron-3-super-120b-a12b:free','google/gemma-4-26b-a4b-it:free','openai/gpt-oss-120b:free','openai/gpt-oss-20b:free']
+          def req(path,body=None):
+              h={'Authorization':'Bearer '+os.environ['OR_KEY'],'Content-Type':'application/json'}
+              with urllib.request.urlopen(urllib.request.Request(base+path,data=json.dumps(body).encode() if body else None,headers=h),timeout=40) as r:return json.load(r)
+          report=[]
+          cases=[('민수는 항구의 연안을 걸었다. 민수는 항구를 걸었다.','모순','PASS'),('민수는 같은 시각 부산과 서울에 있었다.','모순','FAIL'),('민수는 차가운 바람을 맞았지만 추위를 개의치 않았다.','모순','PASS'),('지훈은 그날 민수를 만났다. 그날 민수를 만나지 않았다.','모순','FAIL'),('같은 첫 만남을 두 번 처음부터 서술했다.','사건 반복','FAIL'),('월요일에 만났다. 화요일에 다시 만났다.','사건 반복','PASS'),('오전 아홉 시 출발, 오전 열 시 도착.','시간 연속성','PASS'),('오전 열 시 출발, 같은 날 오전 아홉 시 도착. 시간 역행 없음.','시간 연속성','FAIL')]
+          catalog=req('models')['data']
+          for m in catalog:
+              if m['id'] not in allowed:continue
+              try:
+                  if any(float(m['pricing'][k])!=0 for k in ('prompt','completion')):continue
+                  prompt='각 원고의 지정 항목에 결함이 있으면 FAIL, 없으면 PASS. 번호와 판정만 한 줄씩 출력.\n'+'\n'.join(f'{i+1}. {a}: {s}' for i,(s,a,e) in enumerate(cases))
+                  out=req('chat/completions',{'model':m['id'],'messages':[{'role':'user','content':prompt}],'max_tokens':128,'temperature':0,'provider':{'allow_fallbacks':False,'max_price':{'prompt':0,'completion':0}}})
+                  answer=out['choices'][0]['message']['content']
+                  import re
+                  got=dict((int(i),v) for i,v in re.findall(r'(?m)^\s*(\d+)[.):\s]+(PASS|FAIL)\b',answer))
+                  score=sum(got.get(i+1)==e for i,(_,_,e) in enumerate(cases))
+                  report.append({'model':m['id'],'score':score,'output':answer,'status':'PASS_CONTROLS_ONLY' if score==8 else 'BLOCKED_QUALITY'})
+              except urllib.error.HTTPError as e:report.append({'model':m['id'],'status':'BLOCKED_HTTP_'+str(e.code)})
+              except Exception as e:report.append({'model':m['id'],'status':'BLOCKED_'+type(e).__name__})
+          print('HOSTED_REPORT',json.dumps(report,ensure_ascii=False))
+          if not report:print('BLOCKED_NO_APPROVED_FREE_MODEL')
+          PY
