@@ -15,7 +15,7 @@ jobs:
       - run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import {buildMemory,searchMemory,bindFacts,queryFacts,collectCandidates} from './engine/memory.mjs';
+          import {buildMemory,searchMemory,bindFacts,queryFacts,collectCandidates,buildPersonnel,personnelAt} from './engine/memory.mjs';
           import {inspectPart,applyEdits,checkTimeline} from './engine/core.mjs';
           const head='a'.repeat(40);
           const m=buildMemory({head,branch:'work/test',files:[{path:'canon.md',text:'하치만 부처장\n완차이 경찰서\n하치만 완차이'}]});
@@ -41,5 +41,18 @@ jobs:
           assert.deepEqual(c[2].dates,['1987-09-01']);
           assert.equal(c[0].relationInferred,false);
           assert.equal(c[0].quote,cm.records[0].text);
-          console.log('OFFLINE_ENGINE_PASS 19/19');
+          const pm=buildMemory({head,branch:'work/test',files:[{path:'p.md',text:'하치만 Inspector\n하치만 DCP\n하치만 완차이'}]});
+          const roster=[{id:'h',name:'하치만',aliases:['히키가야','Hachiman']}];
+          const history=[{id:'r1',person:'h',episode:1,field:'rank',value:'Inspector',path:'p.md',line:1,quote:'하치만 Inspector'},{id:'r2',person:'h',episode:10,field:'rank',value:'DCP',path:'p.md',line:2,quote:'하치만 DCP'},{id:'u1',person:'h',episode:5,field:'unit',value:'완차이',path:'p.md',line:3,quote:'하치만 완차이'}];
+          const p=buildPersonnel(pm,roster,history);
+          assert.equal(personnelAt(p,'hachiman',1).fields.rank.evidence[0].value,'Inspector');
+          assert.equal(personnelAt(p,'히키가야',10).fields.rank.evidence[0].value,'DCP');
+          assert.equal(personnelAt(p,'하치만',4).fields.unit.status,'UNKNOWN');
+          assert.equal(personnelAt(p,'하치만',5).fields.unit.evidence[0].value,'완차이');
+          assert.equal(personnelAt(p,'없는인물',5).status,'NOT_FOUND');
+          assert.equal(personnelAt(buildPersonnel(pm,[...roster,{id:'x',name:'다른인물',aliases:['히키가야']}],history),'히키가야',10).status,'AMBIGUOUS');
+          assert.equal(personnelAt(buildPersonnel(pm,roster,[...history,{...history[0],id:'r3',episode:10}]),'하치만',10).fields.rank.status,'CONFLICT');
+          assert.throws(()=>personnelAt(p,'하치만',10,'b'.repeat(40)));
+          assert.throws(()=>buildPersonnel(pm,roster,[{...history[0],value:'Sergeant'}]));
+          console.log('OFFLINE_ENGINE_PASS 28/28');
           JS
