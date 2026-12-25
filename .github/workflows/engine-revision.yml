@@ -1,0 +1,36 @@
+name: Revision transaction
+on:
+  push:
+    paths:
+      - 'engine/revision.mjs'
+      - '.github/workflows/engine-revision.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {revise} from './engine/revision.mjs';
+          const text='😀파란 우산과 검은 모자',head='a'.repeat(40),expectedSHA256=createHash('sha256').update(text).digest('hex');
+          const a={id:'a',start:1,end:3,quote:'파란'},e={authorizationId:'a',start:1,end:3,before:'파란',after:'아주 빨간'};
+          const input={text,head,expectedHead:head,expectedSHA256,authorized:[a],edits:[e]};
+          const r=await revise(input);
+          assert.equal(r.candidate,'😀아주 빨간 우산과 검은 모자');
+          assert.equal(r.untouched.length,2);
+          assert.equal(r.untouched[1].newStart,6);
+          assert.equal(r.originalSHA256,expectedSHA256);
+          assert.notEqual(r.candidateSHA256,expectedSHA256);
+          await assert.rejects(revise({...input,text:text+'!'}));
+          await assert.rejects(revise({...input,expectedHead:'b'.repeat(40)}));
+          await assert.rejects(revise({...input,edits:[{...e,end:4}]}));
+          await assert.rejects(revise({...input,edits:[{...e,before:'오류'}]}));
+          await assert.rejects(revise({...input,edits:[e,e]}));
+          await assert.rejects(revise({...input,authorized:[{...a,quote:'오류'}]}));
+          assert.equal(r.officialAdmission,false);
+          console.log('REVISION_TRANSACTION_PASS 12/12');
+          JS
