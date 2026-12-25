@@ -1,0 +1,24 @@
+name: Beat preflight
+on:
+  push:
+    paths:
+      - '.github/workflows/engine-beat-preflight.yml'
+      - 'engine/beat-preflight.mjs'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine/beat-preflight.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {preflightBeats} from './engine/beat-preflight.mjs';
+          const actors=['나즈나','켄타','메구리'],objects=['서류','기록','문서','수첩','시계','보고서'],verbs=['확인하다','읽다','정리하다','보다','건네다','기다리다'];
+          const parts=Array.from({length:12},(_,index)=>({index,scene:{beats:Array.from({length:200},(_,j)=>{const k=index*200+j;return {id:String(j),clause:{subject:actors[k%3],object:objects[Math.floor(k/3)%6],verb:verbs[Math.floor(k/18)%6]}};})}}));
+          const r=preflightBeats(parts);
+          assert.equal(r.total,2400);assert.equal(r.unique,108);assert.equal(r.duplicates.length,2292);assert.equal(r.status,'BLOCKED_REPETITION');
+          assert.equal(preflightBeats([{index:0,scene:{beats:parts[0].scene.beats.slice(0,108)}}]).status,'PREFLIGHT_ONLY');
+          assert.equal(r.officialAdmission,false);
+          console.log('BEAT_PREFLIGHT_PASS 6/6 '+JSON.stringify({ratio:r.ratio,status:r.status}));
+          JS
