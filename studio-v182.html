@@ -1310,5 +1310,5 @@ function personnelAt(index,name,episode,head=index.head){
  return {status:'FOUND',id:ids[0],fields};
 }
 
-$('v182search').onclick=()=>{try{if(!head||base()!==boundRepo||!loaded.length)throw Error('정본 연결 및 읽기 필요');const terms=$('v182query').value.split(',').map(x=>x.trim()).filter(Boolean);const memory=buildMemory({head,branch:$('branch').value,files:loaded});const hits=searchMemory(memory,terms,{limit:30,head});$('v182result').textContent=hits.length?hits.map(x=>x.path+':'+x.line+' '+x.text).join('\n\n'):'검색 결과 없음';}catch(e){$('v182result').textContent=e.message;}};
+$('v182search').onclick=()=>{try{if(!head||!branch||base()!==boundRepo||!loaded.length)throw Error('정본 연결 및 읽기 필요');const terms=$('v182query').value.split(',').map(x=>x.trim()).filter(Boolean);const memory=buildMemory({head,branch,files:loaded});const hits=searchMemory(memory,terms,{limit:30,head});$('v182result').textContent=hits.length?hits.map(x=>x.path+':'+x.line+' '+x.text).join('\n\n'):'검색 결과 없음';}catch(e){$('v182result').textContent=e.message;}};
 </script></html>
