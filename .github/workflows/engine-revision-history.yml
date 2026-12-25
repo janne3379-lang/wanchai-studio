@@ -1,0 +1,41 @@
+name: Revision history
+on:
+  push:
+    paths:
+      - 'engine/revision-history.mjs'
+      - '.github/workflows/engine-revision-history.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {replayHistory,appendRevision,rollbackCandidate} from './engine/revision-history.mjs';
+          const sha=s=>createHash('sha256').update(s).digest('hex'),head='a'.repeat(40),original='파란 우산';
+          const j={head,revision:1,original,originalSHA256:sha(original),entries:[]};
+          const input=(text,before,after)=>({text,head,expectedHead:head,expectedSHA256:sha(text),authorized:[{id:'a',start:0,end:2,quote:before}],edits:[{authorizationId:'a',start:0,end:2,before,after}]});
+          const one=await appendRevision(j,input(original,'파란','빨간'));
+          const two=await appendRevision(one,input('빨간 우산','빨간','검은'));
+          const state=await replayHistory(two);
+          assert.equal(state.text,'검은 우산');
+          assert.equal(j.entries.length,0);
+          assert.equal(one.entries.length,1);
+          assert.equal((await rollbackCandidate(two,0,state.tip)).candidate,original);
+          const back=await rollbackCandidate(two,1,state.tip);
+          assert.equal(back.candidate,'빨간 우산');
+          assert.equal(back.revision,1);
+          assert.equal(back.reviewInvalidated,true);
+          assert.equal(back.officialAdmission,false);
+          await assert.rejects(appendRevision(two,input(original,'파란','빨간')),/STALE_HISTORY/);
+          await assert.rejects(rollbackCandidate(two,0,'bad'),/INVALID_ROLLBACK/);
+          await assert.rejects(replayHistory({...two,entries:[...two.entries].reverse()}),/BROKEN_CHAIN/);
+          await assert.rejects(replayHistory({...two,entries:[{...two.entries[0],candidateSHA256:'bad'},two.entries[1]]}),/BROKEN_CHAIN/);
+          await assert.rejects(appendRevision(two,input('검은 우산','오류','빨간')),/INVALID_AUTHORIZATION/);
+          assert.equal((await replayHistory(two)).text,'검은 우산');
+          console.log('REVISION_HISTORY_PASS 14/14');
+          JS
