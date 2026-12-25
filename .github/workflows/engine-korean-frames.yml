@@ -1,0 +1,28 @@
+name: Korean frames
+on:
+  push:
+    paths:
+      - 'engine/korean-frames.mjs'
+      - '.github/workflows/engine-korean-frames.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine/korean-frames.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {realizeExtended,supportedFrames} from './engine/korean-frames.mjs';
+          import {realizeClause} from './engine/korean-realizer.mjs';
+          const expected=['서류를 살폈다','서류를 펼쳤다','서류를 접었다','서류를 닫았다','서류를 열었다','서류를 적었다','서류를 챙겼다','서류를 내려놓았다','서류를 들었다','서류를 받았다','서류를 꺼냈다','서류를 넣었다','복도로 향했다','복도로 돌아갔다','복도로 다가갔다','복도로 이동했다','앉았다','일어섰다','멈췄다','웃었다','고개를 끄덕였다','한숨을 쉬었다','켄타와 인사했다','켄타와 이야기했다'];
+          let n=0;const eq=(a,b)=>{assert.equal(a,b);n++;},bad=(f,p)=>{assert.throws(f,p);n++;};
+          eq(supportedFrames.length,24);
+          supportedFrames.forEach((verb,i)=>eq(realizeExtended({subject:'나즈나',verb,...(i<12?{object:'서류'}:i<16?{object:'복도'}:i>=22?{object:'켄타'}:{})}),'나즈나가 '+expected[i]+'.'));
+          eq(realizeExtended({subject:'켄타',verb:'향하다',object:'교실',topic:true}),'켄타는 교실로 향했다.');
+          bad(()=>realizeExtended({subject:'나즈나',verb:'앉다',object:'서류'}),/UNEXPECTED_ARGUMENT/);
+          bad(()=>realizeExtended({subject:'나즈나',verb:'열다'}),/MISSING_ARGUMENT/);
+          bad(()=>realizeExtended({subject:'나즈나',verb:'없는동사'}),/UNSUPPORTED_FRAME/);
+          eq(realizeClause({subject:'나즈나',object:'서류',verb:'읽다'}),'나즈나가 서류를 읽었다.');
+          console.log('KOREAN_FRAMES_PASS '+n+'/30');
+          JS
