@@ -1,0 +1,40 @@
+name: Dialogue generation
+on:
+  push:
+    paths:
+      - 'engine/dialogue-generation.mjs'
+      - '.github/workflows/engine-dialogue-generation.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine/dialogue-generation.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory} from './engine/memory.mjs';
+          import {buildVoiceIndex} from './engine/voice-index.mjs';
+          import {generateDialogue} from './engine/dialogue-generation.mjs';
+          const head='a'.repeat(40),path='fixture.md',quote='확인했다.',memory=buildMemory({head,branch:'test',files:[{path,text:quote}]});
+          const entry=(id,speaker,addressee,register,episode=587)=>({id,speaker,addressee,register,episode,utterance:quote,source:{path,line:1,quote}});
+          const entries=[entry('a','나즈나','메구리','PLAIN'),entry('b','나즈나','켄타','POLITE'),entry('c','켄타','아찬','FORMAL')];
+          const index=buildVoiceIndex({head,memory,entries});
+          const q={index,head,episode:588};
+          let n=0;const eq=(a,b)=>{assert.equal(a,b);n++;},bad=(f,p)=>{assert.throws(f,p);n++;};
+          const intents=['THANKS','APOLOGY','ACKNOWLEDGE','REASSURE','SURPRISE'];
+          const expected=[['고마워.','미안해.','알겠어.','괜찮아.','정말이야?'],['고마워요.','미안해요.','알겠어요.','괜찮아요.','정말이에요?'],['감사합니다.','죄송합니다.','알겠습니다.','괜찮습니다.','정말입니까?']];
+          entries.forEach((e,i)=>intents.forEach((intent,j)=>eq(generateDialogue({...q,speaker:e.speaker,addressee:e.addressee,intent}).text,expected[i][j])));
+          const a={...q,speaker:'나즈나',addressee:'메구리',intent:'THANKS'};
+          eq(generateDialogue(a).evidenceIds[0],'a');
+          eq(generateDialogue({...a,speaker:'메구리',addressee:'나즈나'}).status,'BLOCKED_REGISTER');
+          eq(generateDialogue({...a,episode:586}).text,null);
+          bad(()=>generateDialogue({...a,register:'FORMAL'}),/REGISTER_CONFLICT/);
+          bad(()=>generateDialogue({...a,head:'b'.repeat(40)}),/INVALID_QUERY/);
+          bad(()=>generateDialogue({...a,intent:'UNKNOWN'}),/INVALID_DIALOGUE/);
+          const conflict=buildVoiceIndex({head,memory,entries:[...entries,entry('d','나즈나','메구리','POLITE')]});
+          eq(generateDialogue({...a,index:conflict}).status,'BLOCKED_REGISTER');
+          eq(generateDialogue(a).officialAdmission,false);
+          eq(generateDialogue(a).semantic,'UNVERIFIED');
+          console.log('DIALOGUE_GENERATION_PASS '+n+'/24');
+          JS
