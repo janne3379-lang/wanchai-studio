@@ -1,0 +1,111 @@
+name: V186 live continuity browser
+on:
+  push:
+    paths:
+      - 'studio-v186.html'
+      - '.github/workflows/engine-v186-browser.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright
+      - run: npx playwright install chromium
+      - env:
+          CANON_TOKEN: ${{ secrets.CANON_READ_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          import {pathToFileURL} from 'node:url';
+          import {createHash} from 'node:crypto';
+          const r=await fetch('https://api.github.com/repos/janne3379-lang/WanChai-RHKP-Canon/contents/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md?ref=b4804f4a976dc1fb2c7da3eb79df931985de44ba',{headers:{Authorization:'Bearer '+process.env.CANON_TOKEN}});
+          assert.equal(r.status,200);
+          const j=await r.json(),s=Buffer.from(j.content,'base64').toString('utf8');
+          assert.equal(createHash('sha256').update(s).digest('hex'),'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3');
+          const browser=await chromium.launch({headless:true});
+          try{
+            const page=await browser.newPage(),errors=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            await page.route('https://**/*',r=>r.abort());
+            await page.goto(pathToFileURL(process.cwd()+'/studio-v186.html').href);
+            await page.locator('#v183audit').click();
+            assert.match(await page.locator('#v183result').textContent(),/원고 전문 필요/);
+            const run=async text=>{
+              await page.locator('#v183draft').fill(text);
+              await page.locator('#v183audit').click();
+              return JSON.parse(await page.locator('#v183result').textContent());
+            };
+            const good=await run(s);
+            assert.equal(good.status,'STRUCTURAL_PASS_ONLY');
+            assert.equal(good.closingCP,394);
+            assert.equal(good.officialAdmission,false);
+            assert.equal(good.sourceBinding,'NOT_VERIFIED');
+            const bad=await run(s.replace('### 5장.','### 4장.'));
+            assert.equal(bad.status,'VIOLATION');
+            assert.equal(bad.checks.chapters,false);
+            await page.locator('#v182query').fill('하치만');
+            await page.locator('#v182search').click();
+            assert.match(await page.locator('#v182result').textContent(),/정본 연결/);
+            await page.locator('#v183draft').fill(s);
+            const ledger=async entries=>{
+              await page.locator('#v184entries').fill(JSON.stringify(entries));
+              await page.locator('#v184result').evaluate(e=>e.textContent='');
+              await page.locator('#v184review').click();
+              await page.waitForFunction(()=>document.getElementById('v184result').textContent.length>0);
+              return await page.locator('#v184result').textContent();
+            };
+            const base=JSON.parse(await ledger([]));
+            assert.equal(base.total,656);
+            assert.equal(base.missing,656);
+            assert.equal(base.unbalanced,false);
+            assert.equal(base.officialAdmission,false);
+            const e={...base.spans[0],speaker:'A',addressee:'B',relationship:'fixture',register:'fixture',context:'fixture',ending:'fixture'};
+            assert.equal(JSON.parse(await ledger([e])).missing,655);
+            assert.match(await ledger([e,e]),/INVALID_DIALOGUE_RECORD/);
+            const badDraft=s.replace('### 3장.','### 2장.');
+            const before='### 2장.',first=badDraft.indexOf(before),second=badDraft.indexOf(before,first+before.length);
+            assert.ok(second>first);
+            const start=[...badDraft.slice(0,second)].length,end=start+[...before].length,head='b4804f4a976dc1fb2c7da3eb79df931985de44ba';
+            const request={head,expectedHead:head,expectedSHA256:createHash('sha256').update(badDraft).digest('hex'),authorized:[{id:'a',start,end,quote:before}],edits:[{authorizationId:'a',start,end,before,after:'### 3장.'}]};
+            await page.locator('#v183draft').fill(badDraft);
+            const revise=async req=>{
+              await page.locator('#v185request').fill(JSON.stringify(req));
+              await page.locator('#v185result').evaluate(e=>e.textContent='');
+              await page.locator('#v185apply').click();
+              await page.waitForFunction(()=>document.getElementById('v185result').textContent.length>0);
+              return await page.locator('#v185result').textContent();
+            };
+            const fixed=JSON.parse(await revise(request));
+            assert.equal(await page.locator('#v185candidate').inputValue(),s);
+            assert.equal(await page.locator('#v183draft').inputValue(),badDraft);
+            assert.equal(fixed.candidateSHA256,createHash('sha256').update(s).digest('hex'));
+            assert.equal(fixed.structure.status,'STRUCTURAL_PASS_ONLY');
+            assert.equal(fixed.reviewInvalidated,true);
+            assert.equal(fixed.officialAdmission,false);
+            assert.match(await revise({...request,expectedSHA256:'bad'}),/INVALID_REVISION_BINDING/);
+            assert.equal(await page.locator('#v185candidate').inputValue(),'');
+            assert.match(await revise({...request,edits:[{...request.edits[0],end:end+1}]}),/UNAUTHORIZED_EDIT/);
+            await page.locator('#v183draft').fill(s);
+            const quote='아야세 나즈나 생도',line=s.split(/\r?\n/).findIndex(x=>x.includes(quote))+1;
+            assert.ok(line>0);
+            const src={path:'draft.md',line,quote};
+            const req={head,episodes:[],states:[{id:'a',person:'아야세 나즈나',field:'rank',value:'생도',episode:587,source:src}],events:[],links:[],knowledge:[],threads:[]};
+            const continuity=async q=>{await page.locator('#v186request').fill(JSON.stringify(q));await page.locator('#v186run').click();return await page.locator('#v186result').textContent();};
+            const result=JSON.parse(await continuity(req));
+            assert.equal(result.states.rows[0].value,'생도');
+            assert.equal(result.chronology.issues.length,0);
+            assert.equal(result.causality.issues.length,0);
+            assert.equal(result.knowledge.rows.length,0);
+            assert.equal(result.threads.rows.length,0);
+            assert.equal(result.officialAdmission,false);
+            assert.equal(result.sourceBinding,'CALLER_DECLARED_ONLY');
+            assert.match(await continuity({...req,states:[{...req.states[0],source:{...src,quote:'missing'}}]}),/MISSING_EVIDENCE/);
+            assert.equal(await page.locator('#v183draft').inputValue(),s);
+            assert.deepEqual(errors,[]);
+            console.log('V186_CONTINUITY_BROWSER_PASS');
+          }finally{await browser.close();}
+          JS
