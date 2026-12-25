@@ -1,0 +1,36 @@
+name: Offline review evidence
+on:
+  push:
+    paths:
+      - 'engine/review.mjs'
+      - '.github/workflows/engine-review.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory} from './engine/memory.mjs';
+          import {bindReview,verifyReview} from './engine/review.mjs';
+          const head='a'.repeat(40),text='😀파란 우산',memory=buildMemory({head,branch:'fixture',files:[{path:'fixture.md',text:'빨간 우산'}]});
+          const f={id:'F1',axis:'PLOT',start:1,end:6,quote:'파란 우산',path:'fixture.md',line:1,sourceQuote:'빨간 우산',reason:'색상 불일치 후보'};
+          const run=findings=>bindReview({text,head,memory,findings});
+          const r=await run([f]);
+          assert.equal(r.findings[0].status,'CANDIDATE_UNVERIFIED');
+          assert.equal(r.axes.length,6);
+          assert.ok(r.axes.every(x=>x.status==='UNKNOWN'));
+          assert.equal(r.officialAdmission,false);
+          assert.match(r.findings[0].quoteSHA256,/^[a-f0-9]{64}$/);
+          await assert.rejects(run([{...f,start:2}]));
+          await assert.rejects(run([{...f,sourceQuote:'없는 근거'}]));
+          await assert.rejects(run([f,f]));
+          await assert.rejects(run([{...f,axis:'INVALID'}]));
+          await assert.rejects(verifyReview(r,text+'!',head));
+          await assert.rejects(verifyReview(r,text,'b'.repeat(40)));
+          assert.equal((await verifyReview(r,text,head)).status,'BINDING_MATCH_ONLY');
+          console.log('REVIEW_EVIDENCE_PASS 12/12');
+          JS
