@@ -1,0 +1,33 @@
+name: Offline rule precedence
+on:
+  push:
+    paths:
+      - 'engine/precedence.mjs'
+      - '.github/workflows/engine-precedence.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {resolveRules} from './engine/precedence.mjs';
+          const head='a'.repeat(40),ctx={head,episode:588};
+          const a={id:'old',key:'delivery',value:'chat',origin:'inherited',head,source:'fixture:1',from:1,to:999};
+          const b={...a,id:'H',origin:'H',value:'link',supersedes:['old'],approval:'fixture:approved'};
+          const run=rules=>resolveRules(rules,ctx);
+          assert.equal(run([a]).effective[0].value,'chat');
+          assert.equal(run([a,b]).effective[0].value,'link');
+          assert.equal(run([a,b]).history.length,1);
+          assert.equal(run([a,{...b,approval:''}]).status,'BLOCKED_CONFLICT');
+          assert.equal(run([a,{...b,supersedes:[]}]).status,'BLOCKED_CONFLICT');
+          assert.equal(run([a,{...b,from:589}]).effective[0].value,'chat');
+          assert.equal(run([a,{...b,origin:'user'}]).effective[0].value,'link');
+          assert.throws(()=>run([a,a]));
+          assert.throws(()=>run([{...a,head:'b'.repeat(40)}]));
+          assert.equal(run([a,b]).officialAdmission,false);
+          console.log('PRECEDENCE_PASS 10/10');
+          JS
