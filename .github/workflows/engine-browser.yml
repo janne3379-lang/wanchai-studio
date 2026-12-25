@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - '.github/workflows/engine-browser.yml'
+      - 'studio-v182.html'
 permissions:
   contents: read
 jobs:
@@ -27,7 +28,7 @@ jobs:
             await page.locator('#v182query').fill('하치만');
             await page.locator('#v182search').click();
             assert.match(await page.locator('#v182result').textContent(),/정본 연결/);
-            await page.evaluate(()=>{head='a'.repeat(40);boundRepo=base();loaded=[{path:'fixture.md',text:'하치만 부처장'}];});
+            await page.evaluate(()=>{head='a'.repeat(40);branch='work/test';boundRepo=base();loaded=[{path:'fixture.md',text:'하치만 부처장'}];});
             await page.locator('#v182search').click();
             assert.match(await page.locator('#v182result').textContent(),/fixture.md:1 하치만 부처장/);
             await page.locator('#v182query').fill('없는인물');
