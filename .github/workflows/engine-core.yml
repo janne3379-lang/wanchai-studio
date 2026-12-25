@@ -15,7 +15,7 @@ jobs:
       - run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import {buildMemory,searchMemory,bindFacts,queryFacts} from './engine/memory.mjs';
+          import {buildMemory,searchMemory,bindFacts,queryFacts,collectCandidates} from './engine/memory.mjs';
           import {inspectPart,applyEdits,checkTimeline} from './engine/core.mjs';
           const head='a'.repeat(40);
           const m=buildMemory({head,branch:'work/test',files:[{path:'canon.md',text:'하치만 부처장\n완차이 경찰서\n하치만 완차이'}]});
@@ -32,5 +32,14 @@ jobs:
           assert.throws(()=>bindFacts(m,[{...facts.facts[0],quote:'없는 근거'}]));
           assert.throws(()=>queryFacts(facts,{head:'b'.repeat(40)}));
           assert.throws(()=>bindFacts(m,[{...facts.facts[1],date:'1987-02-30'}]));
-          console.log('OFFLINE_ENGINE_PASS 12/12');
+          const cm=buildMemory({head,branch:'work/test',files:[{path:'events.md',text:'1987년 8월 31일 하치만과 아찬\n1987-02-30 하치만\n1987.9.1\n무관한 문장'}]});
+          const c=collectCandidates(cm,{people:['하치만','아찬']}).candidates;
+          assert.equal(c.length,3);
+          assert.deepEqual(c[0].entities,['하치만','아찬']);
+          assert.deepEqual(c[0].dates,['1987-08-31']);
+          assert.deepEqual(c[1].dates,[]);
+          assert.deepEqual(c[2].dates,['1987-09-01']);
+          assert.equal(c[0].relationInferred,false);
+          assert.equal(c[0].quote,cm.records[0].text);
+          console.log('OFFLINE_ENGINE_PASS 19/19');
           JS
