@@ -1,0 +1,36 @@
+name: Dialogue review
+on:
+  push:
+    paths:
+      - 'engine/dialogue-review.mjs'
+      - '.github/workflows/engine-dialogue-review.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory} from './engine/memory.mjs';
+          import {reviewDialogue} from './engine/dialogue-review.mjs';
+          const head='a'.repeat(40),text='“안녕하세요.”',memory=buildMemory({head,branch:'fixture',files:[{path:'r.md',text:'A→B 존댓말\nA→B 반말\nA→B 후임'}]});
+          const r={id:'r',speaker:'A',addressee:'B',axis:'REGISTER',value:'존댓말',from:1,to:10,path:'r.md',line:1,sourceQuote:'A→B 존댓말'};
+          const c={id:'c',speaker:'A',addressee:'B',axis:'REGISTER',value:'존댓말',start:0,end:[...text].length,quote:text};
+          const run=(claims=[c],rules=[r],episode=5)=>reviewDialogue({text,head,memory,episode,rules,claims});
+          assert.equal((await run()).assessments[0].status,'RECORDED_VALUE_MATCH_ONLY');
+          const bad=await run([{...c,value:'반말'}]);
+          assert.equal(bad.assessments[0].status,'MISMATCH_CANDIDATE');
+          assert.equal(bad.review.findings[0].line,1);
+          assert.equal((await run([{...c,speaker:'B',addressee:'A'}])).assessments[0].status,'UNKNOWN');
+          assert.equal((await run([c],[r],11)).assessments[0].status,'UNKNOWN');
+          assert.equal((await run([c],[r,{...r,id:'r2',value:'반말',line:2,sourceQuote:'A→B 반말'}])).assessments[0].status,'UNKNOWN');
+          assert.equal((await run([{...c,axis:'RELATIONSHIP',value:'선임'}],[{...r,axis:'RELATIONSHIP',value:'후임',line:3,sourceQuote:'A→B 후임'}])).assessments[0].status,'MISMATCH_CANDIDATE');
+          await assert.rejects(run([c],[{...r,sourceQuote:'없는 근거'}]));
+          await assert.rejects(run([{...c,end:1}]));
+          await assert.rejects(run([c,c]));
+          assert.equal(bad.officialAdmission,false);
+          console.log('DIALOGUE_REVIEW_PASS 11/11');
+          JS
