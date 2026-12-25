@@ -1,0 +1,56 @@
+name: Live combined manuscript audit
+on:
+  push:
+    paths:
+      - 'engine/audit.mjs'
+      - '.github/workflows/engine-audit.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          CANON_TOKEN: ${{ secrets.CANON_READ_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {HEAD,PATH} from './engine/ks685h.mjs';
+          import {auditManuscript} from './engine/audit.mjs';
+          const manuscriptPath='releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md';
+          async function read(path){
+            const r=await fetch('https://api.github.com/repos/janne3379-lang/WanChai-RHKP-Canon/contents/'+path+'?ref='+HEAD,{headers:{Authorization:'Bearer '+process.env.CANON_TOKEN}});
+            assert.equal(r.status,200);const j=await r.json();return {path,blob:j.sha,text:Buffer.from(j.content,'base64').toString('utf8')};
+          }
+          const source=await read(PATH),draft=await read(manuscriptPath),s=draft.text;
+          assert.equal(createHash('sha256').update(s).digest('hex'),'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3');
+          const run=text=>auditManuscript({head:HEAD,branch:'work/sc588-r1-ks848-nine-cadets-farewell',files:[source,{...draft,text}],manuscriptPath},{episode:587,revision:1,ks:'KS-8.47'});
+          const baseline=await run(s);
+          assert.equal(baseline.status,'BLOCKED_UNVERIFIED');
+          assert.equal(baseline.structure.status,'STRUCTURAL_PASS_ONLY');
+          assert.equal(baseline.structure.closingCP,394);
+          const cases=[
+            ['short',s.slice(0,1000),'length'],
+            ['long',s+'가'.repeat(10000),'length'],
+            ['revision',s.replace('## 제587화 R1.','## 제587화 R2.'),'header'],
+            ['intro',s.replace(/\n\n\*그러나[^\n]+\*/,''),'intro'],
+            ['chapter',s.replace('### 5장.','### 4장.'),'chapters'],
+            ['epilogue',s.replace('### 에필로그.','### 후기.'),'epilogue'],
+            ['separator',s.replace('\n---\n','\n'),'separators'],
+            ['closing',s.replace(/\n\n\*그리고 Passing out parade[^\n]+\*/,''),'closing'],
+            ['end',s.replace('**— 제587화 R1 끝.**',''),'end'],
+            ['closing-short',s.replace(/\*그리고 Passing out parade[^\n]+\*/,'*끝이다.*'),'closing']
+          ];
+          for(const [name,text,key] of cases){
+            assert.notEqual(text,s,name);
+            const r=await run(text);
+            assert.equal(r.status,'VIOLATION',name);
+            assert.equal(r.structure.checks[key],false,name);
+            assert.equal(r.officialAdmission,false,name);
+          }
+          assert.equal(baseline.officialAdmission,false);
+          console.log('LIVE_AUDIT_PASS',JSON.stringify({injected:cases.length,detected:cases.length,baseline:baseline.status,closingCP:baseline.structure.closingCP,officialAdmission:false}));
+          JS
