@@ -15,7 +15,7 @@ jobs:
       - run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import {buildMemory,searchMemory} from './engine/memory.mjs';
+          import {buildMemory,searchMemory,bindFacts,queryFacts} from './engine/memory.mjs';
           import {inspectPart,applyEdits,checkTimeline} from './engine/core.mjs';
           const head='a'.repeat(40);
           const m=buildMemory({head,branch:'work/test',files:[{path:'canon.md',text:'하치만 부처장\n완차이 경찰서\n하치만 완차이'}]});
@@ -26,5 +26,11 @@ jobs:
           assert.equal(inspectPart('가나',{min:2,max:2}).status,'STRUCTURAL_PASS_ONLY');
           assert.equal(applyEdits('가나다',[{start:1,end:2,before:'나',after:'라'}]),'가라다');
           assert.equal(checkTimeline([{person:'A',time:1,place:'X'},{person:'A',time:1,place:'Y'}]).issues.length,1);
-          console.log('OFFLINE_ENGINE_PASS 7/7');
+          const facts=bindFacts(m,[{id:'1',kind:'person',entities:['하치만'],path:'canon.md',line:1,quote:'하치만 부처장'},{id:'2',kind:'event',entities:['하치만'],path:'canon.md',line:3,quote:'하치만 완차이',date:'1987-08-31'}]);
+          assert.equal(queryFacts(facts,{entity:'하치만'}).length,2);
+          assert.equal(queryFacts(facts,{kind:'event',from:'1987-08-01'}).length,1);
+          assert.throws(()=>bindFacts(m,[{...facts.facts[0],quote:'없는 근거'}]));
+          assert.throws(()=>queryFacts(facts,{head:'b'.repeat(40)}));
+          assert.throws(()=>bindFacts(m,[{...facts.facts[1],date:'1987-02-30'}]));
+          console.log('OFFLINE_ENGINE_PASS 12/12');
           JS
