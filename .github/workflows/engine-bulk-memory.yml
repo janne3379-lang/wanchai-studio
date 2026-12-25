@@ -1,0 +1,46 @@
+name: Bulk canon memory
+on:
+  push:
+    paths:
+      - '.github/workflows/engine-bulk-memory.yml'
+permissions:
+  contents: read
+jobs:
+  bulk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon-private
+          persist-credentials: false
+      - run: |
+          node --max-old-space-size=4096 --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {buildMemory,searchMemory,collectCandidates} from './engine/memory.mjs';
+          const root='canon-private',head=execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
+          assert.equal(head,'b4804f4a976dc1fb2c7da3eb79df931985de44ba');
+          const tracked=execFileSync('git',['-C',root,'ls-files','-z'],{maxBuffer:32*1024*1024}).toString().split('\0').filter(Boolean);
+          const paths=tracked.filter(p=>/^releases\/SC\d+_R\d+\/[^/]*ORIGINAL_MANUSCRIPT\.md$/i.test(p));
+          assert.ok(paths.some(p=>p.includes('SC587_R1/')));
+          const files=paths.map(p=>({path:p,text:fs.readFileSync(path.join(root,p),'utf8')}));
+          const start=performance.now(),m=buildMemory({head,branch:'work/sc588-r1-ks848-nine-cadets-farewell',files});
+          const buildMs=Math.round(performance.now()-start);
+          const people=['하치만','히키가야','나즈나'];
+          const t=performance.now(),hits=searchMemory(m,people,{limit:200});
+          const searchMs=Math.round(performance.now()-t);
+          assert.ok(hits.length>0);
+          const sources=new Map(files.map(f=>[f.path,f.text.split(/\r?\n/)]));
+          for(const h of hits)assert.equal(sources.get(h.path)[h.line-1],h.text);
+          assert.equal(searchMemory(m,['__NONEXISTENT_97D13A__']).length,0);
+          const c=collectCandidates(m,{people});
+          assert.ok(c.candidates.length>0);
+          console.log('BULK_MEMORY_PASS',JSON.stringify({head,tracked:tracked.length,files:files.length,episodes:new Set(paths.map(p=>p.match(/SC(\d+)_R/i)[1])).size,bytes:files.reduce((n,f)=>n+Buffer.byteLength(f.text),0),records:m.records.length,buildMs,searchMs,hits:hits.length,candidates:c.candidates.length,heapBytes:process.memoryUsage().heapUsed,scope:'MATCHING_RELEASE_ORIGINALS_ALL_REVISIONS',aiCalls:0}));
+          JS
