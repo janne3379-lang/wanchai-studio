@@ -1,0 +1,40 @@
+name: Live manuscript structure
+on:
+  push:
+    paths:
+      - 'engine/structure.mjs'
+      - '.github/workflows/engine-structure.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          CANON_TOKEN: ${{ secrets.CANON_READ_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {inspectStructure} from './engine/structure.mjs';
+          import {createHash} from 'node:crypto';
+          const r=await fetch('https://api.github.com/repos/janne3379-lang/WanChai-RHKP-Canon/contents/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md?ref=b4804f4a976dc1fb2c7da3eb79df931985de44ba',{headers:{Authorization:'Bearer '+process.env.CANON_TOKEN}});
+          assert.equal(r.status,200);
+          const j=await r.json(),buf=Buffer.from(j.content,'base64'),s=buf.toString('utf8');
+          assert.equal(createHash('sha256').update(buf).digest('hex'),'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3');
+          const run=t=>inspectStructure(t,{episode:587,revision:1,ks:'KS-8.47'});
+          const result=run(s);
+          console.log('STRUCTURE_BASELINE',JSON.stringify(result));
+          assert.equal(result.status,'STRUCTURAL_PASS_ONLY');
+          assert.equal(run(s.replace('### 5장.','### 4장.')).checks.chapters,false);
+          assert.equal(run(s.replace('### 에필로그.','### 후기.')).checks.epilogue,false);
+          assert.equal(run(s.replace('**— 제587화 R1 끝.**','')).checks.end,false);
+          assert.equal(run(s.replace(/\n\n\*그러나[^\n]+\*/,'')).checks.intro,false);
+          assert.equal(run(s.replace(/\n\n\*그리고 Passing out parade[^\n]+\*/,'')).checks.closing,false);
+          assert.equal(run(s.replace('### KS-8.47','### KS-8.48')).checks.header,false);
+          assert.equal(run(s+'가'.repeat(10000)).checks.length,false);
+          assert.equal(run(s.replace('\n---\n','\n')).checks.separators,false);
+          assert.equal(result.officialAdmission,false);
+          console.log('LIVE_STRUCTURE_PASS 10/10');
+          JS
