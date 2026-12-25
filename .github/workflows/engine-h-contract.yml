@@ -1,0 +1,39 @@
+name: Live H contract registration
+on:
+  push:
+    paths:
+      - 'engine/ks685h.mjs'
+      - '.github/workflows/engine-h-contract.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          CANON_TOKEN: ${{ secrets.CANON_READ_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {HEAD,PATH,BLOB,registerH} from './engine/ks685h.mjs';
+          import {executeContract} from './engine/contract.mjs';
+          async function read(path){
+            const r=await fetch('https://api.github.com/repos/janne3379-lang/WanChai-RHKP-Canon/contents/'+path+'?ref='+HEAD,{headers:{Authorization:'Bearer '+process.env.CANON_TOKEN,Accept:'application/vnd.github+json'}});
+            assert.equal(r.status,200);
+            const j=await r.json();return {head:HEAD,path,blob:j.sha,text:Buffer.from(j.content,'base64').toString('utf8')};
+          }
+          const source=await read(PATH),c=await registerH(source);
+          assert.equal(source.blob,BLOB);
+          await assert.rejects(registerH({...source,text:source.text+'x'}));
+          await assert.rejects(registerH({...source,head:'a'.repeat(40)}));
+          const manuscript=await read('releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md');
+          const binding={head:HEAD,version:'KS-6.85H'};
+          const result=executeContract(c,manuscript.text,binding);
+          assert.equal(result.results[0].status,'PASS');
+          assert.equal(result.status,'BLOCKED_UNKNOWN');
+          assert.equal(result.officialAdmission,false);
+          assert.equal(executeContract(c,'짧은 원고',binding).status,'VIOLATION');
+          console.log('LIVE_H_REGISTRATION_PASS',JSON.stringify({blob:BLOB,cp:[...manuscript.text].length,registered:c.rules.length,implemented:1,unknown:7,officialAdmission:false}));
+          JS
