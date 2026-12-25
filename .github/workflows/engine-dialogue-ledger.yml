@@ -1,0 +1,35 @@
+name: Dialogue ledger
+on:
+  push:
+    paths:
+      - 'engine/dialogue-ledger.mjs'
+      - '.github/workflows/engine-dialogue-ledger.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {dialogueLedger} from './engine/dialogue-ledger.mjs';
+          const text='😀 “안녕.”\n"네."';
+          const a=await dialogueLedger(text);
+          assert.equal(a.total,2);
+          assert.equal(a.spans[0].start,2);
+          assert.equal(a.missing,2);
+          const e={...a.spans[0],speaker:'A',addressee:'B',relationship:'선임',register:'반말',context:'인사',ending:'녕'};
+          const b=await dialogueLedger(text,[e]);
+          assert.equal(b.missing,1);
+          assert.equal(b.unknown,1);
+          assert.equal(b.spans[0].status,'METADATA_PRESENT_ONLY');
+          assert.equal((await dialogueLedger(text,[{...e,speaker:'UNKNOWN'}])).unknown,2);
+          await assert.rejects(dialogueLedger(text,[e,e]));
+          await assert.rejects(dialogueLedger(text.replace('안녕','안뇽'),[e]));
+          assert.equal((await dialogueLedger('“미완성')).unbalanced,true);
+          assert.equal(b.officialAdmission,false);
+          assert.notEqual((await dialogueLedger(text+'!')).manuscriptSHA256,a.manuscriptSHA256);
+          console.log('DIALOGUE_LEDGER_PASS 12/12');
+          JS
