@@ -1,0 +1,39 @@
+name: Review bound revision
+on:
+  push:
+    paths:
+      - 'engine/revision-review.mjs'
+      - '.github/workflows/engine-revision-review.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory} from './engine/memory.mjs';
+          import {bindReview} from './engine/review.mjs';
+          import {reviseReviewed} from './engine/revision-review.mjs';
+          const head='a'.repeat(40),text='파란 우산',memory=buildMemory({head,branch:'fixture',files:[{path:'p.md',text:'빨간 우산'}]});
+          const f={id:'f',axis:'PLOT',start:0,end:2,quote:'파란',path:'p.md',line:1,sourceQuote:'빨간 우산',reason:'색상 후보'};
+          const report=await bindReview({text,head,memory,findings:[f]});
+          const a={findingId:'f',approved:true,head,manuscriptSHA256:report.manuscriptSHA256,quoteSHA256:report.findings[0].quoteSHA256,sourceSHA256:report.findings[0].sourceSHA256};
+          const e={authorizationId:'f',start:0,end:2,before:'파란',after:'빨간'};
+          const input={text,head,memory,report,approvals:[a],edits:[e]};
+          const r=await reviseReviewed(input);
+          assert.equal(r.candidate,'빨간 우산');
+          assert.equal(r.reviewInvalidated,true);
+          assert.equal(r.officialAdmission,false);
+          await assert.rejects(reviseReviewed({...input,approvals:[]}));
+          await assert.rejects(reviseReviewed({...input,approvals:[{...a,approved:false}]}));
+          await assert.rejects(reviseReviewed({...input,approvals:[a,a]}));
+          await assert.rejects(reviseReviewed({...input,approvals:[{...a,sourceSHA256:'bad'}]}));
+          await assert.rejects(reviseReviewed({...input,text:text+'!'}));
+          await assert.rejects(reviseReviewed({...input,edits:[{...e,end:3}]}));
+          const changed=buildMemory({head,branch:'fixture',files:[{path:'p.md',text:'빨간 우산 변경'}]});
+          await assert.rejects(reviseReviewed({...input,memory:changed}));
+          console.log('REVIEW_REVISION_PASS 10/10');
+          JS
