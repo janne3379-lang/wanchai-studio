@@ -44,3 +44,35 @@ export function collectCandidates(memory,{people=[]}={}){
  }
  return {head:memory.head,branch:memory.branch,candidates:out};
 }
+
+export function buildPersonnel(memory,people,history){
+ const aliases=new Map(), ids=new Set();
+ const norm=s=>s.normalize('NFC').trim().toLowerCase();
+ for(const p of people){
+  if(typeof p.id!=='string'||!p.id||ids.has(p.id)||typeof p.name!=='string'||!p.name.trim()||!Array.isArray(p.aliases))throw Error('INVALID_PERSON');
+  ids.add(p.id);
+  for(const a of [p.name,...p.aliases]){
+   if(typeof a!=='string'||!a.trim())throw Error('INVALID_ALIAS');
+   const k=norm(a);if(!aliases.has(k))aliases.set(k,new Set());aliases.get(k).add(p.id);
+  }
+ }
+ const index=bindFacts(memory,history.map(h=>{
+  if(!ids.has(h.person)||!Number.isInteger(h.episode)||h.episode<1||!['rank','unit'].includes(h.field)||typeof h.value!=='string'||!h.value.trim()||!h.quote?.includes(h.value))throw Error('INVALID_HISTORY');
+  return {...h,kind:'person',entities:[h.person]};
+ }));
+ return {head:memory.head,aliases,history:index.facts};
+}
+export function personnelAt(index,name,episode,head=index.head){
+ if(head!==index.head)throw Error('STALE_MEMORY');
+ if(!Number.isInteger(episode)||episode<1)throw Error('INVALID_EPISODE');
+ const ids=[...(index.aliases.get(name.normalize('NFC').trim().toLowerCase())||[])];
+ if(ids.length!==1)return {status:ids.length?'AMBIGUOUS':'NOT_FOUND',ids};
+ const fields={};
+ for(const field of ['rank','unit']){
+  const rows=index.history.filter(h=>h.person===ids[0]&&h.field===field&&h.episode<=episode);
+  const latest=Math.max(...rows.map(h=>h.episode));
+  const evidence=rows.filter(h=>h.episode===latest);
+  fields[field]={status:!evidence.length?'UNKNOWN':new Set(evidence.map(h=>h.value)).size>1?'CONFLICT':'RECORDED',evidence};
+ }
+ return {status:'FOUND',id:ids[0],fields};
+}
