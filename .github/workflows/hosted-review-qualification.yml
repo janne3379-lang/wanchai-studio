@@ -26,13 +26,14 @@ jobs:
           python - <<'PY'
           import os,json,urllib.request,urllib.error
           base='https://openrouter.ai/api/v1/'
-          allowed=['nvidia/nemotron-3-nano-30b-a3b:free','nvidia/nemotron-3-super-120b-a12b:free','google/gemma-4-26b-a4b-it:free','openai/gpt-oss-120b:free','openai/gpt-oss-20b:free']
+          allowed=['nvidia/nemotron-3-nano-30b-a3b:free','nvidia/nemotron-3-super-120b-a12b:free','google/gemma-4-26b-a4b-it:free','openai/gpt-oss-120b:free','openai/gpt-oss-20b:free','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free','nvidia/nemotron-nano-12b-v2-vl:free','google/gemma-4-31b-it:free','google/gemma-3-27b-it:free','mistralai/mistral-small-3.1-24b-instruct:free','nvidia/nemotron-3-ultra-550b-a55b:free']
           def req(path,body=None):
               h={'Authorization':'Bearer '+os.environ['OR_KEY'],'Content-Type':'application/json'}
               with urllib.request.urlopen(urllib.request.Request(base+path,data=json.dumps(body).encode() if body else None,headers=h),timeout=40) as r:return json.load(r)
           report=[]
           cases=[('민수는 항구의 연안을 걸었다. 민수는 항구를 걸었다.','모순','PASS'),('민수는 같은 시각 부산과 서울에 있었다.','모순','FAIL'),('민수는 차가운 바람을 맞았지만 추위를 개의치 않았다.','모순','PASS'),('지훈은 그날 민수를 만났다. 그날 민수를 만나지 않았다.','모순','FAIL'),('같은 첫 만남을 두 번 처음부터 서술했다.','사건 반복','FAIL'),('월요일에 만났다. 화요일에 다시 만났다.','사건 반복','PASS'),('오전 아홉 시 출발, 오전 열 시 도착.','시간 연속성','PASS'),('오전 열 시 출발, 같은 날 오전 아홉 시 도착. 시간 역행 없음.','시간 연속성','FAIL')]
           catalog=req('models')['data']
+          print('FREE_CATALOG',json.dumps([m['id'] for m in catalog if m['id'].endswith(':free') and all(float(m['pricing'][k])==0 for k in ('prompt','completion'))]))
           for m in catalog:
               if m['id'] not in allowed:continue
               try:
