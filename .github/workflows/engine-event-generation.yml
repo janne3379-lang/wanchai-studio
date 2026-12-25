@@ -1,0 +1,26 @@
+name: Event generation
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {generateEvents as g} from './engine/event-generation.mjs';
+          const rules=[{id:'find',actor:'A',requires:['report'],add:['lead'],remove:[]},{id:'verify',actor:'B',requires:['lead'],add:['verified'],remove:[]}];
+          const p=g({initial:['report'],goal:['verified'],rules});
+          assert.equal(p.status,'PROPOSED');
+          assert.equal(p.events.length,2);
+          assert.deepEqual(p.events[1].causes,['event-1']);
+          assert.equal(p.officialAdmission,false);
+          assert.equal(g({initial:[],goal:['verified'],rules}).status,'NO_PLAN');
+          assert.equal(g({initial:['report'],goal:['verified'],rules,maxDepth:1}).status,'NO_PLAN');
+          assert.equal(g({initial:['report'],goal:['verified'],rules,maxStates:1}).status,'SEARCH_LIMIT');
+          assert.throws(()=>g({initial:[],goal:['x'],rules:[rules[0],rules[0]]}));
+          console.log('8 assertions passed');
+          JS
