@@ -1,0 +1,36 @@
+name: Episode chronology
+on:
+  push:
+    paths:
+      - 'engine/continuity.mjs'
+      - '.github/workflows/engine-continuity.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildChronology} from './engine/continuity.mjs';
+          import {buildMemory} from './engine/memory.mjs';
+          const head='a'.repeat(40),memory=buildMemory({head,branch:'fixture',files:[{path:'fixture.md',text:'1987-08-30\n1987-08-31\n1986-01-01'}]});
+          const row=(episode,start,line,mode='CURRENT')=>({episode,start,end:start,mode,source:{path:'fixture.md',line,quote:start}});
+          const a=row(1,'1987-08-30',1),b=row(2,'1987-08-31',2),c=row(3,'1986-01-01',3);
+          const run=episodes=>buildChronology({head,memory,episodes});
+          assert.equal(run([a,b]).issues.length,0);
+          assert.equal(run([b,a]).rows[0].episode,1);
+          assert.equal(run([a,b,c]).issues[0].code,'CURRENT_DATE_REGRESSION');
+          assert.equal(run([a,b,{...c,mode:'FLASHBACK'}]).issues.length,0);
+          assert.equal(run([a,b,{...c,mode:'UNKNOWN'}]).issues[0].code,'UNKNOWN_DATE_CONTEXT');
+          assert.equal(run([a,{...b,episode:3}]).issues[0].code,'CURRENT_SEQUENCE_GAP');
+          assert.throws(()=>run([a,a]),/INVALID_EPISODE/);
+          assert.throws(()=>run([{...a,start:'1987-02-30'}]),/INVALID_EPISODE/);
+          assert.throws(()=>run([{...a,source:{...a.source,quote:'missing'}}]),/MISSING_EVIDENCE/);
+          assert.throws(()=>buildChronology({head:'b'.repeat(40),memory,episodes:[a]}),/INVALID_BINDING/);
+          assert.equal(run([a,b]).officialAdmission,false);
+          assert.equal(run([a,b]).semantic,'UNVERIFIED');
+          console.log('CHRONOLOGY_PASS 12/12');
+          JS
