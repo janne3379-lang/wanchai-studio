@@ -1,0 +1,40 @@
+name: Live memory contract crosscheck
+on:
+  push:
+    paths:
+      - 'engine/crosscheck.mjs'
+      - '.github/workflows/engine-crosscheck.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          CANON_TOKEN: ${{ secrets.CANON_READ_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {HEAD,PATH} from './engine/ks685h.mjs';
+          import {crosscheckH} from './engine/crosscheck.mjs';
+          const manuscriptPath='releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md';
+          async function read(path){
+            const r=await fetch('https://api.github.com/repos/janne3379-lang/WanChai-RHKP-Canon/contents/'+path+'?ref='+HEAD,{headers:{Authorization:'Bearer '+process.env.CANON_TOKEN}});
+            assert.equal(r.status,200);const j=await r.json();return {path,blob:j.sha,text:Buffer.from(j.content,'base64').toString('utf8')};
+          }
+          const source=await read(PATH),draft=await read(manuscriptPath);
+          const input={head:HEAD,branch:'work/sc588-r1-ks848-nine-cadets-farewell',files:[source,draft],manuscriptPath};
+          const result=await crosscheckH(input);
+          assert.equal(result.evidence.length,1);
+          assert.equal(result.result.results[0].status,'PASS');
+          assert.equal(result.result.status,'BLOCKED_UNKNOWN');
+          assert.equal(result.officialAdmission,false);
+          await assert.rejects(crosscheckH({...input,files:[draft]}));
+          await assert.rejects(crosscheckH({...input,files:[{...source,text:source.text+'x'},draft]}));
+          await assert.rejects(crosscheckH({...input,head:'a'.repeat(40)}));
+          await assert.rejects(crosscheckH({...input,files:[source,draft,source]}));
+          assert.equal((await crosscheckH({...input,files:[source,{...draft,text:'짧음'}]})).result.status,'VIOLATION');
+          console.log('LIVE_CROSSCHECK_PASS 9/9',JSON.stringify({evidence:result.evidence,scope:result.scope,officialAdmission:false}));
+          JS
