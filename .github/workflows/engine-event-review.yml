@@ -1,0 +1,36 @@
+name: Event review
+on:
+  push:
+    paths:
+      - 'engine/event-review.mjs'
+      - '.github/workflows/engine-event-review.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory} from './engine/memory.mjs';
+          import {reviewEvents} from './engine/event-review.mjs';
+          const head='a'.repeat(40),text='사건 발생',memory=buildMemory({head,branch:'fixture',files:[{path:'e.md',text:'1987-08-31 사건 발생'}]});
+          const e={id:'e',date:'1987-08-31',status:'CONFIRMED',path:'e.md',line:1,sourceQuote:'1987-08-31 사건 발생'};
+          const c={id:'c',eventId:'e',date:e.date,mode:'CURRENT',start:0,end:[...text].length,quote:text};
+          const run=(sceneDate=e.date,claims=[c],events=[e])=>reviewEvents({text,head,memory,sceneDate,claims,events});
+          assert.equal((await run()).assessments[0].status,'RECORDED_VALUE_MATCH_ONLY');
+          assert.ok((await run('1987-08-30')).assessments[0].reasons.includes('FUTURE_EVENT'));
+          assert.equal((await run('1987-09-01',[{...c,mode:'FLASHBACK'}])).assessments[0].status,'RECORDED_VALUE_MATCH_ONLY');
+          assert.ok((await run(e.date,[{...c,mode:'FLASHBACK'}])).assessments[0].reasons.includes('FLASHBACK_DATE_MISMATCH'));
+          assert.ok((await run(e.date,[{...c,date:'1987-08-30'}])).assessments[0].reasons.includes('EVENT_DATE_MISMATCH'));
+          assert.equal((await run(e.date,[c],[{...e,status:'HEARSAY'}])).assessments[0].status,'UNKNOWN');
+          assert.equal((await run(e.date,[{...c,mode:'HYPOTHESIS'}])).assessments[0].status,'UNKNOWN');
+          assert.equal((await run(e.date,[c],[])).assessments[0].status,'UNKNOWN');
+          assert.equal((await run(e.date,[c],[e,e])).assessments[0].status,'UNKNOWN');
+          await assert.rejects(run('1987-02-30'));
+          await assert.rejects(run(e.date,[c],[{...e,sourceQuote:'없는 근거'}]));
+          assert.equal((await run()).officialAdmission,false);
+          console.log('EVENT_REVIEW_PASS 12/12');
+          JS
