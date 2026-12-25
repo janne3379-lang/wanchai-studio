@@ -10,7 +10,7 @@ export function inspectStructure(text,{episode,revision,ks}){
  const intro=blocks(lines.slice(3,sep[0]).join('\n'));
  const tail=blocks(lines.slice((ep[0]?.i??lines.length)+1).join('\n'));
  const end=tail.pop()??'';
- const closing=tail.slice(-7),lengths=closing.map(cp);
+ const closing=tail.slice(-7),lengths=closing.map(s=>cp(s.slice(1,-1)));
  const checks={
  length:cp(text)>=40000&&cp(text)<=50000,
  header:/^# .+/.test(lines[0])&&lines[1]?.startsWith('## 제'+episode+'화 R'+revision+'. ')&&lines[2]==='### '+ks,
