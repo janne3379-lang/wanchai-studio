@@ -1,0 +1,43 @@
+name: Plot threads
+on:
+  push:
+    paths:
+      - 'engine/plot-threads.mjs'
+      - '.github/workflows/engine-plot-threads.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildThreads,threadsAt} from './engine/plot-threads.mjs';
+          import {buildMemory} from './engine/memory.mjs';
+          const head='a'.repeat(40),memory=buildMemory({head,branch:'fixture',files:[{path:'fixture.md',text:'clue\nlead\nsolved\nnew evidence\nsecond clue'}]});
+          const row=(id,thread,action,episode,order,line,quote)=>({id,thread,action,episode,order,source:{path:'fixture.md',line,quote}});
+          const a=row('a','case','OPEN',2,1,1,'clue'),b=row('b','case','PROGRESS',10,1,2,'lead'),c=row('c','case','RESOLVE',20,2,3,'solved'),d=row('d','case','REOPEN',30,0,4,'new evidence'),e=row('e','other','OPEN',3,0,5,'second clue');
+          const build=records=>buildThreads({head,memory,records}),index=build([d,c,e,b,a]);
+          const at=(episode,order=99)=>threadsAt(index,{head,episode,order});
+          assert.equal(at(1).threads.length,0);
+          assert.equal(at(2,0).threads.length,0);
+          assert.equal(at(2,1).unresolved.length,1);
+          assert.equal(at(10).unresolved.length,2);
+          assert.equal(at(10).threads[0].firstEpisode,2);
+          assert.equal(at(10).threads[0].history.length,2);
+          assert.equal(at(20,1).unresolved.length,2);
+          assert.equal(at(20,2).threads[0].status,'RESOLVED');
+          assert.equal(at(20,2).unresolved.length,1);
+          assert.equal(at(30).unresolved.length,2);
+          assert.throws(()=>build([c]),/INVALID_TRANSITION/);
+          assert.throws(()=>build([a,c,{...c,id:'x',episode:21}]),/INVALID_TRANSITION/);
+          assert.throws(()=>build([a,d]),/INVALID_TRANSITION/);
+          assert.throws(()=>build([a,{...b,episode:2,order:1}]),/AMBIGUOUS_ORDER/);
+          assert.throws(()=>build([a,a]),/INVALID_RECORD/);
+          assert.throws(()=>build([{...a,source:{...a.source,quote:'missing'}}]),/MISSING_EVIDENCE/);
+          assert.throws(()=>threadsAt(index,{head:'b'.repeat(40),episode:30,order:0}),/INVALID_QUERY/);
+          assert.equal(at(30).officialAdmission,false);
+          console.log('PLOT_THREADS_PASS 18/18');
+          JS
