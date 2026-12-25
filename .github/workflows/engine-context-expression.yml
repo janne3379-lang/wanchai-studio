@@ -1,0 +1,26 @@
+name: Context expression
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {selectExpression as s} from './engine/context-expression.mjs';
+          assert.equal(s({first:true}).prefix,'');
+          assert.equal(s({sameActor:true}).prefix,'이어서 ');
+          assert.equal(s({sameActor:false}).prefix,'그 뒤 ');
+          assert.equal(s({sameActor:true,history:['이어서 ']}).prefix,'계속해서 ');
+          for(const relation of ['cause','contrast','simultaneous','elaboration']){
+            assert.equal(s({relation,evidence:true}).relation,relation);
+            assert.throws(()=>s({relation}));
+          }
+          assert.throws(()=>s({relation:'invalid'}));
+          assert.throws(()=>s({history:[1]}));
+          console.log('14 assertions passed');
+          JS
