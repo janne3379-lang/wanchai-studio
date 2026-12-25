@@ -1,0 +1,40 @@
+name: Revision recheck
+on:
+  push:
+    paths:
+      - 'engine/revision-recheck.mjs'
+      - '.github/workflows/engine-revision-recheck.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {buildMemory} from './engine/memory.mjs';
+          import {bindReview,verifyReview} from './engine/review.mjs';
+          import {revise} from './engine/revision.mjs';
+          import {recheckRevision} from './engine/revision-recheck.mjs';
+          const sha=s=>createHash('sha256').update(s).digest('hex');
+          const original='파란 우산',head='a'.repeat(40),memory=buildMemory({head,branch:'fixture',files:[{path:'p.md',text:'빨간 우산'}]});
+          const revisionInput={text:original,head,expectedHead:head,expectedSHA256:sha(original),authorized:[{id:'a',start:0,end:2,quote:'파란'}],edits:[{authorizationId:'a',start:0,end:2,before:'파란',after:'빨간'}]};
+          const transaction=await revise(revisionInput);
+          const priorReview=await bindReview({text:original,head,memory,findings:[]});
+          const input={transaction,original,revisionInput,head,memory,priorReview,findings:[],identity:{episode:587,revision:1,ks:'KS-8.47'}};
+          const r=await recheckRevision(input);
+          assert.equal(r.priorReviewStatus,'INVALIDATED');
+          assert.equal(r.review.manuscriptSHA256,sha('빨간 우산'));
+          await assert.rejects(verifyReview(priorReview,transaction.candidate,head),/STALE_REVIEW/);
+          assert.equal(r.structure.status,'VIOLATION');
+          assert.equal(r.status,'VIOLATION');
+          assert.equal(r.officialAdmission,false);
+          await assert.rejects(recheckRevision({...input,transaction:{...transaction,candidate:'변조'}}),/INVALID_TRANSACTION/);
+          await assert.rejects(recheckRevision({...input,transaction:{...transaction,candidate:'변조',candidateSHA256:sha('변조')}}),/REPLAY_MISMATCH/);
+          await assert.rejects(recheckRevision({...input,priorReview:r.review}),/STALE_REVIEW/);
+          await assert.rejects(recheckRevision({...input,findings:[{id:'f',axis:'PLOT',start:0,end:2,quote:'파란',reason:'fixture',path:'p.md',line:1,sourceQuote:'빨간'}]}),/INVALID_FINDING/);
+          console.log('REVISION_RECHECK_PASS 10/10');
+          JS
