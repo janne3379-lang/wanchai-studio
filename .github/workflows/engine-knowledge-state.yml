@@ -1,0 +1,41 @@
+name: Knowledge state
+on:
+  push:
+    paths:
+      - 'engine/knowledge-state.mjs'
+      - '.github/workflows/engine-knowledge-state.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildKnowledge,knowledgeAt} from './engine/knowledge-state.mjs';
+          import {buildMemory} from './engine/memory.mjs';
+          const head='a'.repeat(40),memory=buildMemory({head,branch:'fixture',files:[{path:'fixture.md',text:'A meets B\nA trusts B\nA hears secret\nA learns secret\nA forgets secret\nA distrusts B'}]});
+          const row=(id,kind,target,value,episode,order,line,quote)=>({id,kind,person:'A',target,value,episode,order,source:{path:'fixture.md',line,quote}});
+          const a=row('a','RELATION','B','ACQUAINTANCE',2,1,1,'A meets B'),b=row('b','RELATION','B','TRUST',3,1,2,'A trusts B'),c=row('c','KNOWLEDGE','secret','HEARSAY',3,2,3,'A hears secret'),d=row('d','KNOWLEDGE','secret','KNOWN',3,4,4,'A learns secret'),e=row('e','KNOWLEDGE','secret','FORGOTTEN',5,0,5,'A forgets secret'),f=row('f','RELATION','B','DISTRUST',3,1,6,'A distrusts B');
+          const build=records=>buildKnowledge({head,memory,records}),index=build([a,b,c,d,e]);
+          const at=(episode,order,kind='RELATION',target='B',person='A',idx=index)=>knowledgeAt(idx,{head,person,target,kind,episode,order});
+          assert.equal(at(1,0).status,'UNKNOWN');
+          assert.equal(at(2,0).status,'UNKNOWN');
+          assert.equal(at(2,1).value,'ACQUAINTANCE');
+          assert.equal(at(3,1).value,'TRUST');
+          assert.equal(at(3,1,'RELATION','A','B').status,'UNKNOWN');
+          assert.equal(at(3,1,'KNOWLEDGE','secret').status,'UNKNOWN');
+          assert.equal(at(3,2,'KNOWLEDGE','secret').value,'HEARSAY');
+          assert.equal(at(3,3,'KNOWLEDGE','secret').value,'HEARSAY');
+          assert.equal(at(3,4,'KNOWLEDGE','secret').value,'KNOWN');
+          assert.equal(at(5,0,'KNOWLEDGE','secret').value,'FORGOTTEN');
+          assert.equal(at(3,1,'RELATION','B','A',build([a,b,f])).status,'CONFLICT');
+          assert.throws(()=>build([a,a]),/INVALID_RECORD/);
+          assert.throws(()=>build([{...c,value:'INVALID'}]),/INVALID_KNOWLEDGE/);
+          assert.throws(()=>build([{...a,source:{...a.source,quote:'missing'}}]),/MISSING_EVIDENCE/);
+          assert.throws(()=>knowledgeAt(index,{head:'b'.repeat(40),person:'A',target:'B',kind:'RELATION',episode:3,order:1}),/INVALID_QUERY/);
+          assert.equal(index.officialAdmission,false);
+          console.log('KNOWLEDGE_STATE_PASS 16/16');
+          JS
