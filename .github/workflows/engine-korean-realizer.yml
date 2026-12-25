@@ -1,0 +1,52 @@
+name: Korean realizer
+on:
+  push:
+    paths:
+      - 'engine/korean-realizer.mjs'
+      - '.github/workflows/engine-korean-realizer.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine/korean-realizer.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {coda,particle,realizeClause,realizeScene} from './engine/korean-realizer.mjs';
+          let n=0;
+          const eq=(a,b)=>{assert.equal(a,b);n++;};
+          const rejects=(f,p)=>{assert.throws(f,p);n++;};
+          eq(coda('책'),1);
+          eq(coda('나즈나'),0);
+          eq(particle('하치만','topic'),'하치만은');
+          eq(particle('나즈나','topic'),'나즈나는');
+          eq(particle('켄타','subject'),'켄타가');
+          eq(particle('하치만','subject'),'하치만이');
+          eq(particle('서류','object'),'서류를');
+          eq(particle('책','object'),'책을');
+          eq(particle('책','with'),'책과');
+          eq(particle('서류','with'),'서류와');
+          eq(particle('서울','direction'),'서울로');
+          eq(particle('집','direction'),'집으로');
+          eq(particle('학교','direction'),'학교로');
+          eq(particle('책','object'),'책을');
+          const q={subject:'나즈나',object:'서류',verb:'확인하다'};
+          eq(realizeClause(q),'나즈나가 서류를 확인했다.');
+          eq(realizeClause({...q,topic:true,form:'present'}),'나즈나는 서류를 확인한다.');
+          eq(realizeClause({...q,form:'polite'}),'나즈나가 서류를 확인합니다.');
+          eq(realizeClause({...q,verb:'읽다'}),'나즈나가 서류를 읽었다.');
+          rejects(()=>particle('SDU','topic'),/UNKNOWN_PRONUNCIATION/);
+          rejects(()=>particle('책','bad'),/INVALID_PARTICLE/);
+          rejects(()=>realizeClause({...q,verb:'미등록'}),/UNSUPPORTED_VERB_FORM/);
+          rejects(()=>realizeClause({...q,form:'bad'}),/UNSUPPORTED_VERB_FORM/);
+          rejects(()=>realizeScene([]),/INVALID_CLAUSES/);
+          const scene=realizeScene([q,{subject:'켄타',object:'서류',verb:'정리하다'}]);
+          eq(scene.text,'나즈나가 서류를 확인했다. 켄타가 서류를 정리했다.');
+          eq(scene.officialAdmission,false);
+          eq(scene.semantic,'UNVERIFIED');
+          eq(realizeScene([q]).text,realizeScene([q]).text);
+          console.log('KOREAN_REALIZER_PASS '+n+'/27');
+          JS
