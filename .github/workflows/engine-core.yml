@@ -1,0 +1,30 @@
+name: Offline engine tests
+on:
+  push:
+    paths:
+      - 'engine/**'
+      - '.github/workflows/engine-core.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory,searchMemory} from './engine/memory.mjs';
+          import {inspectPart,applyEdits,checkTimeline} from './engine/core.mjs';
+          const head='a'.repeat(40);
+          const m=buildMemory({head,branch:'work/test',files:[{path:'canon.md',text:'하치만 부처장\n완차이 경찰서\n하치만 완차이'}]});
+          assert.equal(searchMemory(m,['하치만','완차이'])[0].line,3);
+          assert.equal(searchMemory(m,['없는인물']).length,0);
+          assert.throws(()=>searchMemory(m,['하치만'],{head:'b'.repeat(40)}));
+          assert.throws(()=>buildMemory({head,branch:'x',files:[{path:'a',text:'a'},{path:'a',text:'b'}]}));
+          assert.equal(inspectPart('가나',{min:2,max:2}).status,'STRUCTURAL_PASS_ONLY');
+          assert.equal(applyEdits('가나다',[{start:1,end:2,before:'나',after:'라'}]),'가라다');
+          assert.equal(checkTimeline([{person:'A',time:1,place:'X'},{person:'A',time:1,place:'Y'}]).issues.length,1);
+          console.log('OFFLINE_ENGINE_PASS 7/7');
+          JS
