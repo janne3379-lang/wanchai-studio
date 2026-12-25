@@ -1,0 +1,40 @@
+name: Character state
+on:
+  push:
+    paths:
+      - 'engine/character-state.mjs'
+      - '.github/workflows/engine-character-state.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildCharacterState,characterStateAt} from './engine/character-state.mjs';
+          import {buildMemory} from './engine/memory.mjs';
+          const head='a'.repeat(40),memory=buildMemory({head,branch:'fixture',files:[{path:'fixture.md',text:'A Constable\nA Sergeant\nA injured\nA recovered\nA Inspector\nA retired'}]});
+          const row=(id,episode,field,value,line)=>({id,person:'A',episode,field,value,source:{path:'fixture.md',line,quote:'A '+value}});
+          const a=row('a',1,'rank','Constable',1),b=row('b',5,'rank','Sergeant',2),c=row('c',3,'health','injured',3),d=row('d',6,'health','recovered',4),e=row('e',5,'rank','Inspector',5),f=row('f',9,'employment','retired',6);
+          const build=records=>buildCharacterState({head,memory,records});
+          const index=build([a,b,c,d,f]);
+          const at=(episode,field='rank',idx=index,person='A')=>characterStateAt(idx,{head,person,episode,field});
+          assert.equal(at(1).value,'Constable');
+          assert.equal(at(4).value,'Constable');
+          assert.equal(at(5).value,'Sergeant');
+          assert.equal(at(2,'health').status,'UNKNOWN');
+          assert.equal(at(3,'health').value,'injured');
+          assert.equal(at(6,'health').value,'recovered');
+          assert.equal(at(8,'employment').status,'UNKNOWN');
+          assert.equal(at(9,'employment').value,'retired');
+          assert.equal(at(5,'rank',build([a,b,e])).status,'CONFLICT');
+          assert.equal(at(5,'rank',index,'B').status,'UNKNOWN');
+          assert.throws(()=>build([a,a]),/INVALID_STATE/);
+          assert.throws(()=>build([{...a,value:'Captain'}]),/MISSING_EVIDENCE/);
+          assert.throws(()=>characterStateAt(index,{head:'b'.repeat(40),person:'A',episode:5,field:'rank'}),/INVALID_QUERY/);
+          assert.equal(index.officialAdmission,false);
+          console.log('CHARACTER_STATE_PASS 14/14');
+          JS
