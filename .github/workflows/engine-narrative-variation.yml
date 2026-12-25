@@ -1,0 +1,47 @@
+name: Narrative variation
+on:
+  push:
+    paths:
+      - 'engine/narrative-variation.mjs'
+      - '.github/workflows/engine-narrative-variation.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine/narrative-variation.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory} from './engine/memory.mjs';
+          import {buildVoiceIndex} from './engine/voice-index.mjs';
+          import {generateNarrative} from './engine/narrative.mjs';
+          import {diversifyNarrative} from './engine/narrative-variation.mjs';
+          const head='a'.repeat(40),path='fixture.md',quote='완차이서',voice='확인했어요.';
+          const memory=buildMemory({head,branch:'test',files:[{path,text:quote+'\n'+voice}]});
+          const voiceIndex=buildVoiceIndex({head,memory,entries:[{id:'v',speaker:'나즈나',addressee:'켄타',register:'POLITE',episode:587,utterance:voice,source:{path,line:2,quote:voice}}]});
+          const beat=(order,actor,verb)=>({id:String(order),order,actor,kind:'PROPOSED',clause:{subject:actor,object:'서류',verb}});
+          const scene={episode:588,date:'1987-09-01',place:quote,source:{path,line:1,quote},cast:['나즈나','켄타'],beats:[beat(0,'나즈나','확인하다'),beat(1,'나즈나','읽다'),beat(2,'나즈나','정리하다'),beat(3,'켄타','읽다'),beat(4,'나즈나','보다'),beat(5,'나즈나','확인하다')]};
+          const input={head,memory,scene,voiceIndex,dialogues:[{after:'0',speaker:'나즈나',addressee:'켄타',register:'POLITE',text:'다 읽었어요.'}]};
+          const base=generateNarrative(input),r=diversifyNarrative(input);
+          let n=0;const eq=(a,b)=>{assert.equal(a,b);n++;};
+          eq(r.paragraphs.length,6);
+          eq(r.variants[1].prefix,'이어서 ');
+          eq(r.variants[2].prefix,'계속해서 ');
+          eq(r.variants[3].prefix,'그 뒤 ');
+          eq(r.variants[4].prefix,'이후 ');
+          eq(r.variants[5].prefix,'이어서 ');
+          eq(r.issues.length,1);
+          eq(r.issues[0].beat,'5');
+          eq(r.status,'REPETITION_REVIEW_REQUIRED');
+          eq(r.paragraphs[0],base.paragraphs[0]);
+          for(let i=0;i<6;i++){eq(r.paragraphs[i].includes(r.variants[i].clause),true);}
+          eq(r.text,diversifyNarrative(input).text);
+          eq(r.officialAdmission,false);
+          eq(r.semantic,'UNVERIFIED');
+          eq(diversifyNarrative({...input,scene:{...scene,beats:scene.beats.slice(0,5)}}).status,'SURFACE_CANDIDATE_ONLY');
+          eq(scene.beats[0].preview,undefined);
+          console.log('NARRATIVE_VARIATION_PASS '+n+'/21');
+          JS
