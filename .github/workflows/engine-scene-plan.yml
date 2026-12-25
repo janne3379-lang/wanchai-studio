@@ -1,0 +1,60 @@
+name: Live scene plan
+on:
+  push:
+    paths:
+      - 'engine/scene-plan.mjs'
+      - '.github/workflows/engine-scene-plan.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --check engine/scene-plan.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {buildMemory} from './engine/memory.mjs';
+          import {planScene} from './engine/scene-plan.mjs';
+          const head='b4804f4a976dc1fb2c7da3eb79df931985de44ba',path='releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md',text=readFileSync('canon/'+path,'utf8');
+          assert.equal(createHash('sha256').update(text).digest('hex'),'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3');
+          const memory=buildMemory({head,branch:'work/sc588-r1-ks848-nine-cadets-farewell',files:[{path,text}]});
+          const src=quote=>{const r=memory.records.find(r=>r.text.includes(quote));assert.ok(r);return {path,line:r.line,quote};};
+          const a={id:'a',order:0,actor:'나즈나',kind:'CANON_REFERENCE',source:src('나즈나는 서류의 마지막 줄을 확인한 뒤 볼펜을 내려놓았다.'),clause:{subject:'나즈나',object:'서류',verb:'확인하다'}};
+          const b={id:'b',order:1,actor:'켄타',kind:'PROPOSED',clause:{subject:'켄타',object:'서류',verb:'정리하다'}};
+          const scene={episode:587,date:'1987-08-31',place:'완차이서',source:src('1987년 8월 31일 월요일 늦은 오후. 영국령 홍콩, 왕립홍콩경찰 완차이서.'),cast:['나즈나','켄타'],beats:[a,b]};
+          const run=s=>planScene({head,memory,scene:s});let n=0;
+          const eq=(a,b)=>{assert.equal(a,b);n++;},bad=(f,p)=>{assert.throws(f,p);n++;};
+          const result=run(scene);
+          eq(result.beats.length,2);
+          eq(result.beats[0].preview,'나즈나가 서류를 확인했다.');
+          eq(result.beats[1].preview,'켄타가 서류를 정리했다.');
+          eq(result.beats[1].kind,'PROPOSED');
+          eq(result.officialAdmission,false);
+          eq(result.semantic,'UNVERIFIED');
+          bad(()=>run({...scene,date:'1987-02-30'}),/INVALID_SCENE/);
+          bad(()=>run({...scene,place:'미등록 장소'}),/MISSING_SCENE_EVIDENCE/);
+          bad(()=>run({...scene,cast:['나즈나','나즈나']}),/INVALID_CAST/);
+          bad(()=>run({...scene,beats:[b,a]}),/INVALID_BEAT/);
+          bad(()=>run({...scene,beats:[a,{...b,id:'a'}]}),/INVALID_BEAT/);
+          bad(()=>run({...scene,beats:[{...a,actor:'미등록'}]}),/INVALID_BEAT/);
+          bad(()=>run({...scene,beats:[{...a,source:null}]}),/MISSING_BEAT_EVIDENCE/);
+          bad(()=>run({...scene,beats:[{...b,source:a.source}]}),/PROPOSAL_SOURCE_CONFLICT/);
+          bad(()=>run({...scene,beats:[{...a,clause:{...a.clause,subject:'켄타'}}]}),/ACTOR_MISMATCH/);
+          bad(()=>run({...scene,beats:[{...a,clause:{...a.clause,verb:'미등록'}}]}),/UNSUPPORTED_VERB_FORM/);
+          bad(()=>planScene({head:'a'.repeat(40),memory,scene}),/INVALID_BINDING/);
+          eq(readFileSync('canon/'+path,'utf8'),text);
+          eq(JSON.stringify(run(scene)),JSON.stringify(result));
+          eq(scene.beats[0].preview,undefined);
+          console.log('LIVE_SCENE_PLAN_PASS '+n+'/20 '+JSON.stringify({beats:2,scope:result.scope,officialAdmission:false}));
+          JS
