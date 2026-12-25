@@ -1,0 +1,31 @@
+name: Korean composition
+on:
+  push:
+    paths:
+      - 'engine/korean-composition.mjs'
+      - '.github/workflows/engine-korean-composition.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine/korean-composition.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {composeSentence,describe} from './engine/korean-composition.mjs';
+          const first={subject:'나즈나',object:'서류',verb:'읽다'},second={subject:'켄타',verb:'웃다'};
+          let n=0;const eq=(a,b)=>{assert.equal(a,b);n++;},bad=(f,p)=>{assert.throws(f,p);n++;};
+          eq(composeSentence({first,second}).text,'나즈나가 서류를 읽었고, 켄타가 웃었다.');
+          eq(composeSentence({first,second,relation:'CONTRAST'}).text,'나즈나가 서류를 읽었지만, 켄타가 웃었다.');
+          eq(composeSentence({first,second,relation:'CAUSE_DECLARED'}).text,'나즈나가 서류를 읽었기에, 켄타가 웃었다.');
+          for(const modifier of ['조용히','천천히','조심스럽게','잠시','다시'])eq(composeSentence({first,second,modifier}).text,'나즈나가 서류를 읽었고, '+modifier+' 켄타가 웃었다.');
+          for(const [kind,states] of Object.entries({BACKGROUND:['조용했다','어두웠다','밝았다','한산했다'],EMOTION:['긴장했다','안도했다','당황했다','망설였다']}))for(const state of states)eq(describe({subject:kind==='BACKGROUND'?'복도':'나즈나',kind,state}).text,(kind==='BACKGROUND'?'복도는 ':'나즈나는 ')+state+'.');
+          bad(()=>composeSentence({first,second,relation:'UNKNOWN'}),/INVALID_COMPOSITION/);
+          bad(()=>composeSentence({first,second,modifier:'임의'}),/UNSUPPORTED_MODIFIER/);
+          bad(()=>composeSentence({first:{...first,form:'present'},second}),/PAST_ONLY/);
+          bad(()=>describe({subject:'복도',kind:'BACKGROUND',state:'임의'}),/UNSUPPORTED_DESCRIPTION/);
+          eq(composeSentence({first,second}).officialAdmission,false);
+          eq(describe({subject:'나즈나',kind:'EMOTION',state:'안도했다'}).semantic,'UNVERIFIED');
+          console.log('KOREAN_COMPOSITION_PASS '+n+'/22');
+          JS
