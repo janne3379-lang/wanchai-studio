@@ -1,0 +1,36 @@
+name: Personnel review
+on:
+  push:
+    paths:
+      - 'engine/person-review.mjs'
+      - '.github/workflows/engine-person-review.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory,buildPersonnel} from './engine/memory.mjs';
+          import {reviewPersonnel} from './engine/person-review.mjs';
+          const head='a'.repeat(40),memory=buildMemory({head,branch:'fixture',files:[{path:'p.md',text:'가상인물 Sergeant\n가상인물 Inspector\n가상인물 2과'}]});
+          const people=[{id:'p',name:'가상인물',aliases:[]}];
+          const history=[{id:'r1',person:'p',episode:1,field:'rank',value:'Sergeant',path:'p.md',line:1,quote:'가상인물 Sergeant'},{id:'r2',person:'p',episode:10,field:'rank',value:'Inspector',path:'p.md',line:2,quote:'가상인물 Inspector'},{id:'u',person:'p',episode:1,field:'unit',value:'2과',path:'p.md',line:3,quote:'가상인물 2과'}];
+          const index=buildPersonnel(memory,people,history);
+          const run=(value,field='rank',episode=5,name='가상인물',idx=index)=>{const text=name+' '+value;return reviewPersonnel({text,head,memory,index:idx,episode,claims:[{id:'c',name,field,value,start:0,end:[...text].length,quote:text}]});};
+          assert.equal((await run('Sergeant')).assessments[0].status,'RECORDED_VALUE_MATCH_ONLY');
+          const bad=await run('Inspector');
+          assert.equal(bad.assessments[0].status,'MISMATCH_CANDIDATE');
+          assert.equal(bad.review.findings[0].line,1);
+          assert.equal((await run('Inspector','rank',10)).assessments[0].status,'RECORDED_VALUE_MATCH_ONLY');
+          assert.equal((await run('3과','unit')).assessments[0].status,'MISMATCH_CANDIDATE');
+          assert.equal((await run('검은 머리','appearance')).assessments[0].status,'UNKNOWN');
+          assert.equal((await run('Inspector','rank',5,'미등록')).assessments[0].status,'UNKNOWN');
+          const conflict=buildPersonnel(memory,people,[...history,{...history[1],id:'r3',episode:1}]);
+          assert.equal((await run('Inspector','rank',5,'가상인물',conflict)).assessments[0].status,'UNKNOWN');
+          assert.equal(bad.officialAdmission,false);
+          console.log('PERSON_REVIEW_PASS 9/9');
+          JS
