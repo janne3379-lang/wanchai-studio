@@ -33,3 +33,14 @@ export function queryFacts(index,{head=index.head,entity,kind,from,to}={}){
  if(head!==index.head)throw Error('STALE_MEMORY');
  return index.facts.filter(f=>(!entity||f.entities.includes(entity))&&(!kind||f.kind===kind)&&(!from||(f.date&&f.date>=from))&&(!to||(f.date&&f.date<=to))).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||a.id.localeCompare(b.id));
 }
+
+export function collectCandidates(memory,{people=[]}={}){
+ if(!Array.isArray(people)||people.some(p=>typeof p!=='string'||!p.trim()))throw Error('INVALID_PEOPLE');
+ const out=[];
+ for(const r of memory.records){
+  const entities=[...new Set(people.filter(p=>r.text.includes(p)))];
+  const dates=[...new Set(Array.from(r.text.matchAll(/(?<!\d)(\d{4})\s*(?:년\s*|[-.])\s*(\d{1,2})\s*(?:월\s*|[-.])\s*(\d{1,2})(?:일)?(?!\d)/g),m=>m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0')).filter(d=>Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d))];
+  if(entities.length||dates.length)out.push({path:r.path,line:r.line,quote:r.text,entities,dates,kind:'MENTION_CANDIDATE',status:'UNVERIFIED',relationInferred:false,eventInferred:false});
+ }
+ return {head:memory.head,branch:memory.branch,candidates:out};
+}
