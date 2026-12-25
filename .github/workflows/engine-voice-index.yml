@@ -1,0 +1,58 @@
+name: Live voice index
+on:
+  push:
+    paths:
+      - 'engine/voice-index.mjs'
+      - '.github/workflows/engine-voice-index.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --check engine/voice-index.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {buildMemory} from './engine/memory.mjs';
+          import {buildVoiceIndex,voiceExamples} from './engine/voice-index.mjs';
+          const head='b4804f4a976dc1fb2c7da3eb79df931985de44ba',path='releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md',text=readFileSync('canon/'+path,'utf8');
+          assert.equal(createHash('sha256').update(text).digest('hex'),'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3');
+          const memory=buildMemory({head,branch:'work/sc588-r1-ks848-nine-cadets-farewell',files:[{path,text}]});
+          const entry=(id,speaker,addressee,register,utterance)=>{const quote='“'+utterance+'”',matches=memory.records.filter(r=>r.text.includes(quote));assert.ok(matches.length>0);return {id,speaker,addressee,register,utterance,episode:587,source:{path,line:matches[0].line,quote}};};
+          const a=entry('a','시로메구리 메구리','아야세 나즈나','PLAIN','나즈나, 다 했어?');
+          const b=entry('b','야마자키 켄타','아야세 나즈나 외 두 생도','POLITE','세 사람 다 확인 끝났어요?');
+          const c=entry('c','아야세 나즈나','시로메구리 메구리','PLAIN','응. 이게 끝이잖아.');
+          const entries=[a,b,c],index=buildVoiceIndex({head,memory,entries});
+          let n=0;const eq=(a,b)=>{assert.equal(a,b);n++;},bad=(f,p)=>{assert.throws(f,p);n++;};
+          const q={head,speaker:a.speaker,episode:587};
+          eq(index.rows.length,3);
+          eq(voiceExamples(index,q).examples[0].utterance,a.utterance);
+          eq(voiceExamples(index,{...q,addressee:a.addressee}).status,'EXAMPLES_ONLY');
+          eq(voiceExamples(index,{...q,addressee:'다른 인물'}).status,'UNKNOWN');
+          eq(voiceExamples(index,{...q,episode:586}).status,'UNKNOWN');
+          eq(voiceExamples(index,{...q,register:'POLITE'}).status,'UNKNOWN');
+          eq(voiceExamples(index,{...q,speaker:b.speaker,register:'POLITE'}).examples[0].utterance,b.utterance);
+          eq(voiceExamples(index,{...q,speaker:c.speaker}).examples[0].utterance,c.utterance);
+          bad(()=>buildVoiceIndex({head,memory,entries:[a,a]}),/INVALID_VOICE_ENTRY/);
+          bad(()=>buildVoiceIndex({head,memory,entries:[{...a,register:'bad'}]}),/INVALID_VOICE_ENTRY/);
+          bad(()=>buildVoiceIndex({head,memory,entries:[{...a,source:{...a.source,quote:'missing'}}]}),/MISSING_EVIDENCE/);
+          bad(()=>buildVoiceIndex({head,memory,entries:[{...a,utterance:'missing'}]}),/INVALID_UTTERANCE/);
+          bad(()=>voiceExamples(index,{...q,head:'a'.repeat(40)}),/INVALID_QUERY/);
+          bad(()=>buildVoiceIndex({head:'a'.repeat(40),memory,entries}),/INVALID_BINDING/);
+          eq(index.officialAdmission,false);
+          eq(index.semantic,'UNVERIFIED');
+          eq(readFileSync('canon/'+path,'utf8'),text);
+          eq(voiceExamples(index,{...q,speaker:'미등록'}).status,'UNKNOWN');
+          console.log('LIVE_VOICE_INDEX_PASS '+n+'/18 '+JSON.stringify({examples:3,scope:index.scope,officialAdmission:false}));
+          JS
