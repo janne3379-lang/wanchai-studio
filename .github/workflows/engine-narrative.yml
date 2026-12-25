@@ -1,0 +1,45 @@
+name: Narrative generation
+on:
+  push:
+    paths:
+      - 'engine/narrative.mjs'
+      - '.github/workflows/engine-narrative.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine/narrative.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildMemory} from './engine/memory.mjs';
+          import {buildVoiceIndex} from './engine/voice-index.mjs';
+          import {generateNarrative} from './engine/narrative.mjs';
+          const head='a'.repeat(40),path='fixture.md',quote='완차이서',voice='확인했어요.';
+          const memory=buildMemory({head,branch:'test',files:[{path,text:quote+'\n'+voice}]});
+          const voiceIndex=buildVoiceIndex({head,memory,entries:[{id:'v',speaker:'나즈나',addressee:'켄타',register:'POLITE',episode:587,utterance:voice,source:{path,line:2,quote:voice}}]});
+          const beat=(id,order,actor,verb)=>({id,order,actor,kind:'PROPOSED',clause:{subject:actor,object:'서류',verb}});
+          const scene={episode:588,date:'1987-09-01',place:quote,source:{path,line:1,quote},cast:['나즈나','켄타'],beats:[beat('a',0,'나즈나','확인하다'),beat('b',1,'나즈나','읽다'),beat('c',2,'켄타','정리하다')]};
+          const input={head,memory,scene,voiceIndex},d={after:'a',speaker:'나즈나',addressee:'켄타',register:'POLITE',text:'다 읽었어요.'};
+          let n=0;const eq=(a,b)=>{assert.equal(a,b);n++;},bad=(f,p)=>{assert.throws(f,p);n++;};
+          const r=generateNarrative(input);
+          eq(r.text,'나즈나가 서류를 확인했다.\n\n이어서 나즈나가 서류를 읽었다.\n\n그 뒤 켄타가 서류를 정리했다.');
+          eq(r.paragraphs.length,3);
+          eq(generateNarrative({...input,dialogues:[d]}).paragraphs[0],'나즈나가 서류를 확인했다.\n\n“다 읽었어요.”');
+          eq(r.semantic,'UNVERIFIED');
+          eq(r.officialAdmission,false);
+          eq(generateNarrative(input).text,r.text);
+          bad(()=>generateNarrative({...input,voiceIndex:{...voiceIndex,head:'b'.repeat(40)}}),/INVALID_VOICE_BINDING/);
+          bad(()=>generateNarrative({...input,dialogues:[{...d,after:'missing'}]}),/INVALID_DIALOGUE/);
+          bad(()=>generateNarrative({...input,dialogues:[d,d]}),/INVALID_DIALOGUE/);
+          bad(()=>generateNarrative({...input,dialogues:[{...d,speaker:'켄타',addressee:'나즈나'}]}),/UNKNOWN_VOICE/);
+          bad(()=>generateNarrative({...input,dialogues:[{...d,text:'읽었다.'}]}),/UNSUPPORTED_DIALOGUE_ENDING/);
+          bad(()=>generateNarrative({...input,dialogues:[{...d,text:'“읽었어요.”'}]}),/UNSUPPORTED_DIALOGUE_ENDING/);
+          bad(()=>generateNarrative({...input,scene:{...scene,episode:586},dialogues:[d]}),/UNKNOWN_VOICE/);
+          eq(scene.beats[0].preview,undefined);
+          eq(r.dialogueScope,'CALLER_AUTHORED_ENDING_CHECK_ONLY');
+          console.log('NARRATIVE_PASS '+n+'/15');
+          JS
