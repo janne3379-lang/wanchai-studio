@@ -1,0 +1,37 @@
+name: Batch revision
+on:
+  push:
+    paths:
+      - 'engine/revision-batch.mjs'
+      - '.github/workflows/engine-revision-batch.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {reviseBatch} from './engine/revision-batch.mjs';
+          const text='😀파란 우산 검은 모자',head='a'.repeat(40);
+          const a={id:'a',start:1,end:3,quote:'파란'},b={id:'b',start:7,end:9,quote:'검은'};
+          const e={id:'e',authorizationId:'a',start:1,end:3,before:'파란',after:'아주 빨간'},f={id:'f',authorizationId:'b',start:7,end:9,before:'검은',after:'흰'};
+          const input={text,head,expectedHead:head,expectedSHA256:createHash('sha256').update(text).digest('hex'),authorized:[a,b],edits:[f,e]};
+          const r=await reviseBatch(input);
+          assert.equal(r.candidate,'😀아주 빨간 우산 흰 모자');
+          assert.deepEqual(r.applied.map(x=>x.id),['e','f']);
+          assert.equal(r.applied[1].newStart,10);
+          assert.equal(r.applied[1].newEnd,11);
+          assert.equal(r.delta,2);
+          assert.equal((await reviseBatch({...input,edits:[e,f]})).candidateSHA256,r.candidateSHA256);
+          await assert.rejects(reviseBatch({...input,edits:[e,{...f,id:'e'}]}),/INVALID_BATCH_EDIT/);
+          await assert.rejects(reviseBatch({...input,edits:[e,{...f,start:2}]}),/BATCH_CONFLICT/);
+          await assert.rejects(reviseBatch({...input,edits:[e,{...f,before:'오류'}]}),/STALE_EDIT/);
+          await assert.rejects(reviseBatch({...input,edits:[e,{...f,authorizationId:'a'}]}),/UNAUTHORIZED_EDIT/);
+          assert.equal(r.atomicCandidate,true);
+          assert.equal(r.officialAdmission,false);
+          console.log('BATCH_REVISION_PASS 12/12');
+          JS
