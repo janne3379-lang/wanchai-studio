@@ -7,8 +7,9 @@ export function composeSentence({first,second,relation='SEQUENCE',modifier}){
  if(modifier!==undefined&&!modifiers.has(modifier))throw Error('UNSUPPORTED_MODIFIER');
  const a=render(first),b=render(second);
  if(!a.endsWith('다.')||!b.endsWith('다.'))throw Error('UNSUPPORTED_ENDING');
- const connector={SEQUENCE:' 그리고 ',CONTRAST:' 그러나 ',CAUSE_DECLARED:' 그래서 '}[relation];
- return {text:a+connector.trimEnd()+' '+(modifier?modifier+' ':'')+b,relation,scope:'CALLER_DECLARED_RELATION_AND_MODIFIER',semantic:'UNVERIFIED',officialAdmission:false};
+ const connector={SEQUENCE:'고, ',CONTRAST:'지만, ',CAUSE_DECLARED:'기에, '}[relation];
+ if((first.form??'past')!=='past'||(second.form??'past')!=='past')throw Error('PAST_ONLY');
+ return {text:a.slice(0,-2)+connector+(modifier?modifier+' ':'')+b,relation,scope:'CALLER_DECLARED_RELATION_AND_MODIFIER',semantic:'UNVERIFIED',officialAdmission:false};
 }
 export function describe({subject,kind,state}){
  const states={BACKGROUND:['조용했다','어두웠다','밝았다','한산했다'],EMOTION:['긴장했다','안도했다','당황했다','망설였다']};
