@@ -1,0 +1,55 @@
+name: Live manuscript review
+on:
+  push:
+    paths:
+      - '.github/workflows/engine-live-review.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {buildMemory} from './engine/memory.mjs';
+          import {bindReview,verifyReview} from './engine/review.mjs';
+          import {dialogueLedger} from './engine/dialogue-ledger.mjs';
+          import {reviewEvents} from './engine/event-review.mjs';
+          import {reviewDialogue} from './engine/dialogue-review.mjs';
+          const head='b4804f4a976dc1fb2c7da3eb79df931985de44ba';
+          const path='releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md';
+          const text=readFileSync('canon/'+path,'utf8');
+          assert.equal(createHash('sha256').update(text).digest('hex'),'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3');
+          const base=await dialogueLedger(text);
+          assert.ok(base.total>0);
+          assert.equal(base.missing,base.total);
+          const first=base.spans[0],entry={...first,speaker:'fixture A',addressee:'fixture B',relationship:'fixture',register:'fixture',context:'fixture',ending:'fixture'};
+          assert.equal((await dialogueLedger(text,[entry])).missing,base.total-1);
+          await assert.rejects(dialogueLedger(text,[entry,entry]));
+          const altered=[...text];altered[first.start+1]='※';
+          await assert.rejects(dialogueLedger(altered.join(''),[entry]));
+          const memory=buildMemory({head,branch:'pinned',files:[{path,text},{path:'synthetic.md',text:'1987-09-01 fixture event\nA→B 존댓말'}]});
+          const f={id:'f',axis:'PLOT',start:first.start,end:first.end,quote:first.quote,path:'synthetic.md',line:1,sourceQuote:'fixture event',reason:'fixture only'};
+          const report=await bindReview({text,head,memory,findings:[f]});
+          await assert.rejects(verifyReview(report,text+'※',head));
+          await assert.rejects(bindReview({text,head,memory,findings:[{...f,sourceQuote:'missing fixture evidence'}]}));
+          const injected=text+'\n“가상 사건 발생.”',start=[...text].length+1,end=[...injected].length,quote='“가상 사건 발생.”';
+          const claim={id:'c',start,end,quote};
+          const event=await reviewEvents({text:injected,head,memory,sceneDate:'1987-08-31',events:[{id:'e',date:'1987-09-01',status:'CONFIRMED',path:'synthetic.md',line:1,sourceQuote:'1987-09-01 fixture event'}],claims:[{...claim,eventId:'e',date:'1987-09-01',mode:'CURRENT'}]});
+          assert.ok(event.assessments[0].reasons.includes('FUTURE_EVENT'));
+          const dialogue=await reviewDialogue({text:injected,head,memory,episode:587,rules:[{id:'r',speaker:'A',addressee:'B',axis:'REGISTER',value:'존댓말',from:1,to:587,path:'synthetic.md',line:2,sourceQuote:'A→B 존댓말'}],claims:[{...claim,speaker:'A',addressee:'B',axis:'REGISTER',value:'반말'}]});
+          assert.equal(dialogue.assessments[0].status,'MISMATCH_CANDIDATE');
+          assert.equal(dialogue.officialAdmission,false);
+          console.log('LIVE_REVIEW_PASS '+JSON.stringify({checks:11,cp:[...text].length,quotedCandidates:base.total,missing:base.missing,unbalanced:base.unbalanced,scope:'REAL_MANUSCRIPT_SYNTHETIC_CLAIMS',officialAdmission:false}));
+          JS
