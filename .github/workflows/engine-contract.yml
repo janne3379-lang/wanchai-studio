@@ -1,0 +1,33 @@
+name: Offline contract engine
+on:
+  push:
+    paths:
+      - 'engine/contract.mjs'
+      - '.github/workflows/engine-contract.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {compileContract,executeContract} from './engine/contract.mjs';
+          const binding={head:'a'.repeat(40),version:'fixture'};
+          const rules=[{id:'a',source:'fixture:1',kind:'length',min:4,max:20},{id:'b',source:'fixture:2',kind:'paragraphs',count:2},{id:'c',source:'fixture:3',kind:'required',term:'가'},{id:'d',source:'fixture:4',kind:'forbidden',term:'금지'}];
+          const c=compileContract({...binding,rules});
+          const run=t=>executeContract(c,t,binding);
+          assert.equal(run('가나\n\n다라').status,'STRUCTURAL_PASS_ONLY');
+          assert.equal(run('가').results[0].status,'FAIL');
+          assert.equal(run('가나다라').results[1].status,'FAIL');
+          assert.equal(run('나나\n\n다라').results[2].status,'FAIL');
+          assert.equal(run('가나\n\n금지').results[3].status,'FAIL');
+          assert.throws(()=>executeContract(c,'가',{...binding,version:'other'}));
+          assert.throws(()=>compileContract({...binding,rules:[rules[0],rules[0]]}));
+          assert.equal(executeContract(compileContract({...binding,rules:[{id:'x',source:'fixture:5',kind:'semantic'}]}),'가',binding).status,'BLOCKED_UNKNOWN');
+          assert.equal(run('가나\n\n다라').officialAdmission,false);
+          console.log('CONTRACT_ENGINE_PASS 9/9');
+          JS
