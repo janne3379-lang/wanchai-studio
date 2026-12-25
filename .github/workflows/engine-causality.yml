@@ -1,0 +1,39 @@
+name: Event causality
+on:
+  push:
+    paths:
+      - 'engine/causality.mjs'
+      - '.github/workflows/engine-causality.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildCausality} from './engine/causality.mjs';
+          import {buildMemory} from './engine/memory.mjs';
+          const head='a'.repeat(40),memory=buildMemory({head,branch:'fixture',files:[{path:'fixture.md',text:'A\nB\nC\nA causes B\nB causes C\nC causes A'}]});
+          const source=(line,quote)=>({path:'fixture.md',line,quote});
+          const events=['A','B','C'].map((id,i)=>({id,episode:1,order:i,status:'CONFIRMED',source:source(i+1,id)}));
+          const ab={cause:'A',effect:'B',status:'CONFIRMED',source:source(4,'A causes B')},bc={cause:'B',effect:'C',status:'CONFIRMED',source:source(5,'B causes C')},ca={cause:'C',effect:'A',status:'CONFIRMED',source:source(6,'C causes A')};
+          const run=(links,ev=events)=>buildCausality({head,memory,events:ev,links});
+          assert.equal(run([ab,bc]).issues.length,0);
+          assert.ok(run([ca]).issues.some(x=>x.code==='CAUSE_NOT_BEFORE_EFFECT'));
+          assert.ok(run([ab,bc,ca]).issues.some(x=>x.code==='CAUSAL_CYCLE'));
+          assert.equal(run([{...ab,status:'HYPOTHESIS'}]).issues[0].code,'UNVERIFIED_LINK');
+          assert.equal(run([ab],[{...events[0],status:'HEARSAY'},...events.slice(1)]).issues[0].code,'UNVERIFIED_LINK');
+          assert.throws(()=>run([{...ab,effect:'D'}]),/INVALID_LINK/);
+          assert.throws(()=>run([ab,ab]),/INVALID_LINK/);
+          assert.throws(()=>run([{...ab,source:source(4,'missing')}]),/MISSING_EVIDENCE/);
+          assert.throws(()=>run([],[events[0],events[0]]),/INVALID_EVENT/);
+          assert.throws(()=>run([],[{...events[0],order:-1}]),/INVALID_EVENT/);
+          assert.throws(()=>buildCausality({head:'b'.repeat(40),memory,events,links:[]}),/INVALID_BINDING/);
+          assert.equal(run([ab]).officialAdmission,false);
+          assert.equal(run([ab]).semantic,'UNVERIFIED');
+          assert.equal(run([ab],[events[0],{...events[1],episode:2,order:0}]).issues.length,0);
+          console.log('CAUSALITY_PASS 14/14');
+          JS
