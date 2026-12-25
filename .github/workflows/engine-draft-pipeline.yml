@@ -1,0 +1,46 @@
+name: Draft pipeline
+on:
+  push:
+    paths:
+      - 'engine/draft-pipeline.mjs'
+      - '.github/workflows/engine-draft-pipeline.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --check engine/draft-pipeline.mjs
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {assembleDraft} from './engine/draft-pipeline.mjs';
+          const head='a'.repeat(40),path='fixture.md',quote='완차이서',source={path,line:1,quote};
+          const identity={episode:588,revision:1,ks:'KS-8.48'};
+          const parts=Array.from({length:12},(_,index)=>({index,scene:{episode:588,date:'1987-08-31',place:quote,source,cast:['나즈나'],beats:[{id:'a',order:0,actor:'나즈나',kind:'PROPOSED',clause:{subject:'나즈나',object:'서류',verb:'확인하다'}}]}}));
+          const input={head,branch:'test',files:[{path,text:quote}],voiceEntries:[],episodes:[{episode:588,start:'1987-08-31',end:'1987-08-31',mode:'CURRENT',source}],parts,identity};
+          let n=0;const eq=(a,b)=>{assert.equal(a,b);n++;},bad=async(f,p)=>{await assert.rejects(f,p);n++;};
+          const r=await assembleDraft(input);
+          eq(r.parts,12);
+          eq(r.text.split('\n\n').length,12);
+          eq(r.repetitions.length,11);
+          eq(r.checks.structure.status,'VIOLATION');
+          eq(r.checks.length.status,'VIOLATION');
+          eq(r.review.axes.length,6);
+          eq(r.status,'BLOCKED_UNVERIFIED');
+          eq(r.officialAdmission,false);
+          eq(r.semantic,'UNVERIFIED');
+          eq((await assembleDraft(input)).text,r.text);
+          const before='나즈나',after='켄타';
+          const revised=await assembleDraft({...input,revisionRequest:{authorized:[{id:'a',start:0,end:3,quote:before}],edits:[{authorizationId:'a',start:0,end:3,before,after}]}});
+          eq(revised.revision.candidate,after+r.text.slice(3));
+          eq(revised.reviewInvalidated,true);
+          eq(revised.revisionChecks.structure.status,'VIOLATION');
+          await bad(()=>assembleDraft({...input,parts:parts.slice(1)}),/INVALID_PARTS/);
+          await bad(()=>assembleDraft({...input,episodes:[]}),/SCENE_DATE_OUTSIDE_EPISODE/);
+          await bad(()=>assembleDraft({...input,episodes:[{...input.episodes[0],mode:'UNKNOWN'}]}),/CHRONOLOGY_ISSUES/);
+          await bad(()=>assembleDraft({...input,revisionRequest:{authorized:[],edits:[{authorizationId:'a',start:0,end:3,before,after}]}}),/UNAUTHORIZED_EDIT/);
+          eq(parts[0].scene.beats[0].preview,undefined);
+          console.log('DRAFT_PIPELINE_PASS '+n+'/18');
+          JS
