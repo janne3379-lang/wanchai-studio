@@ -15,3 +15,21 @@ export function searchMemory(memory,terms,{limit=30,head=memory.head}={}){
  const normalized=terms.map(t=>t.normalize('NFC').toLowerCase());
  return memory.records.map(r=>({...r,score:normalized.filter(t=>r.text.normalize('NFC').toLowerCase().includes(t)).length})).filter(r=>r.score>0).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path)||a.line-b.line).slice(0,limit);
 }
+
+ // Explicit, source-grounded entity and event records; no inferred facts.
+export function bindFacts(memory,facts){
+ const ids=new Set(), records=new Map(memory.records.map(r=>[JSON.stringify([r.path,r.line]),r]));
+ const result=facts.map(f=>{
+  if(typeof f.id!=='string'||!f.id||ids.has(f.id)||!['person','event','relation'].includes(f.kind)||!Array.isArray(f.entities)||!f.entities.length||f.entities.some(x=>typeof x!=='string'||!x.trim())||typeof f.quote!=='string'||!f.quote.trim())throw Error('INVALID_FACT');
+  ids.add(f.id);
+  const source=records.get(JSON.stringify([f.path,f.line]));
+  if(!source||!source.text.includes(f.quote))throw Error('UNSUPPORTED_FACT');
+  if(f.date!=null&&(!/^\d{4}-\d{2}-\d{2}$/.test(f.date)||!Number.isFinite(Date.parse(f.date))||new Date(f.date).toISOString().slice(0,10)!==f.date))throw Error('INVALID_DATE');
+  return {...f,entities:[...f.entities],verification:'QUOTE_PRESENT_SEMANTICS_UNVERIFIED'};
+ });
+ return {head:memory.head,branch:memory.branch,facts:result};
+}
+export function queryFacts(index,{head=index.head,entity,kind,from,to}={}){
+ if(head!==index.head)throw Error('STALE_MEMORY');
+ return index.facts.filter(f=>(!entity||f.entities.includes(entity))&&(!kind||f.kind===kind)&&(!from||(f.date&&f.date>=from))&&(!to||(f.date&&f.date<=to))).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||a.id.localeCompare(b.id));
+}
