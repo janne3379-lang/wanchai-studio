@@ -1,0 +1,57 @@
+name: Live manuscript revision
+on:
+  push:
+    paths:
+      - '.github/workflows/engine-live-revision.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {reviseBatch} from './engine/revision-batch.mjs';
+          import {recheckRevision} from './engine/revision-recheck.mjs';
+          import {appendRevision,replayHistory,rollbackCandidate} from './engine/revision-history.mjs';
+          import {buildMemory} from './engine/memory.mjs';
+          import {bindReview,verifyReview} from './engine/review.mjs';
+          const sha=s=>createHash('sha256').update(s).digest('hex'),head='b4804f4a976dc1fb2c7da3eb79df931985de44ba';
+          const path='canon/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md',original=readFileSync(path,'utf8');
+          assert.equal(sha(original),'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3');
+          const markers=['### 3장.','### 8장.'],bad=original.replace(markers[0],'### 2장.').replace(markers[1],'### 7장.');
+          const chars=[...bad],edits=markers.map((after,i)=>{const before=i?'### 7장.':'### 2장.',start=[...bad.slice(0,bad.indexOf(before,bad.indexOf(i?'### 6장.':'### 1장.')+1))].length;return {id:'e'+i,authorizationId:'a'+i,start,end:start+[...before].length,before,after};});
+          // Select the second occurrence of each duplicated heading.
+          for(const e of edits){const first=bad.indexOf(e.before),second=bad.indexOf(e.before,first+e.before.length);assert.ok(second>first);e.start=[...bad.slice(0,second)].length;e.end=e.start+[...e.before].length;}
+          const input={text:bad,head,expectedHead:head,expectedSHA256:sha(bad),authorized:edits.map(e=>({id:e.authorizationId,start:e.start,end:e.end,quote:e.before})),edits};
+          const transaction=await reviseBatch(input);
+          assert.equal(transaction.candidate,original);
+          assert.equal(transaction.candidateSHA256,sha(original));
+          assert.equal(transaction.untouched.length,3);
+          for(const u of transaction.untouched)assert.equal(chars.slice(u.start,u.end).join(''),[...original].slice(u.newStart,u.newEnd).join(''));
+          const memory=buildMemory({head,branch:'fixture',files:[{path:'original.md',text:original}]});
+          const priorReview=await bindReview({text:bad,head,memory,findings:[]});
+          const result=await recheckRevision({transaction,original:bad,revisionInput:input,head,memory,priorReview,findings:[],identity:{episode:587,revision:1,ks:'KS-8.47'}});
+          assert.equal(result.structure.status,'STRUCTURAL_PASS_ONLY');
+          assert.equal(result.priorReviewStatus,'INVALIDATED');
+          await assert.rejects(verifyReview(priorReview,original,head),/STALE_REVIEW/);
+          const journal=await appendRevision({head,revision:1,original:bad,originalSHA256:sha(bad),entries:[]},input);
+          const state=await replayHistory(journal);
+          assert.equal(state.text,original);
+          assert.equal((await rollbackCandidate(journal,0,state.tip)).candidate,bad);
+          assert.equal((await rollbackCandidate(journal,1,state.tip)).candidateSHA256,sha(original));
+          assert.equal(result.officialAdmission,false);
+          assert.equal(readFileSync(path,'utf8'),original);
+          console.log('LIVE_REVISION_PASS '+JSON.stringify({cp:[...original].length,edits:2,untouched:3,restoredExact:true,officialAdmission:false,scope:'REAL_COPY_SYNTHETIC_HEADING_DEFECTS'}));
+          JS
