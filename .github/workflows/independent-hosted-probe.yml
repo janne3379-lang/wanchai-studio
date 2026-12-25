@@ -1,0 +1,33 @@
+name: Independent hosted inference probe
+on:
+  push:
+    paths:
+      - '.github/workflows/independent-hosted-probe.yml'
+permissions:
+  contents: read
+  models: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import urllib.request,urllib.error,json,os
+          url='https://models.github.ai/inference/chat/completions'
+          for model in ['openai/gpt-4.1-mini','microsoft/phi-4']:
+              try:
+                  body={'model':model,'messages':[{'role':'user','content':'한국어로 항구에서 만난 두 친구에 관한 짧은 문장을 작성하라.'}],'max_tokens':64}
+                  req=urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Content-Type':'application/json','Accept':'application/json','X-GitHub-Api-Version':'2022-11-28'})
+                  with urllib.request.urlopen(req,timeout=30) as r:
+                      raw=r.read()
+                      try:
+                          j=json.loads(raw)
+                          content=j['choices'][0]['message']['content']
+                          print('INDEPENDENT_RESULT',model,'PASS_SHORT_ONLY' if content and any('가'<=c<='힣' for c in content) else 'BLOCKED_CONTENT')
+                      except Exception:print('INDEPENDENT_RESULT',model,'BLOCKED_RESPONSE',r.status,r.headers.get('Content-Type'),len(raw),repr(raw) if raw in (b'null',b'pong') else '')
+              except urllib.error.HTTPError as e:print('INDEPENDENT_RESULT',model,'BLOCKED_HTTP',e.code)
+              except Exception as e:print('INDEPENDENT_RESULT',model,'BLOCKED',type(e).__name__)
+          PY
