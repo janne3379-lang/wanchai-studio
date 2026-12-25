@@ -1,0 +1,57 @@
+name: Live continuity
+on:
+  push:
+    paths:
+      - '.github/workflows/engine-live-continuity.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {buildMemory} from './engine/memory.mjs';
+          import {buildChronology} from './engine/continuity.mjs';
+          import {buildCharacterState,characterStateAt} from './engine/character-state.mjs';
+          import {buildCausality} from './engine/causality.mjs';
+          import {buildKnowledge,knowledgeAt} from './engine/knowledge-state.mjs';
+          import {buildThreads,threadsAt} from './engine/plot-threads.mjs';
+          const head='b4804f4a976dc1fb2c7da3eb79df931985de44ba',path='releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md',original=readFileSync('canon/'+path,'utf8');
+          const sha=s=>createHash('sha256').update(s).digest('hex');
+          assert.equal(sha(original),'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3');
+          const memory=buildMemory({head,branch:'work/sc588-r1-ks848-nine-cadets-farewell',files:[{path,text:original}]});
+          const source=quote=>{const r=memory.records.find(r=>r.text.includes(quote));assert.ok(r,'missing evidence');return {path,line:r.line,quote};};
+          const date={episode:587,start:'1987-08-31',end:'1987-08-31',mode:'CURRENT',source:source('1987년 8월 31일 월요일 늦은 오후')};
+          const chronology=buildChronology({head,memory,episodes:[date]});
+          assert.equal(chronology.issues.length,0);
+          const rank={id:'rank',person:'아야세 나즈나',field:'rank',value:'생도',episode:587,source:source('아야세 나즈나 생도')};
+          const state=buildCharacterState({head,memory,records:[rank]});
+          assert.equal(characterStateAt(state,{head,person:rank.person,field:'rank',episode:587}).value,'생도');
+          assert.equal(characterStateAt(state,{head,person:rank.person,field:'rank',episode:586}).status,'UNKNOWN');
+          const broken=source('고장 난 손목시계 때문에'),habit=source('몸에 밴 버릇을 여러 번 반복한');
+          const events=[{id:'broken',episode:587,order:0,status:'CONFIRMED',source:broken},{id:'habit',episode:587,order:1,status:'CONFIRMED',source:habit}];
+          const link={cause:'broken',effect:'habit',status:'CONFIRMED',source:source('고장 난 손목시계 때문에 한동안 몸에 밴 버릇을 여러 번 반복한')};
+          const graph=buildCausality({head,memory,events,links:[link]});
+          assert.equal(graph.issues.length,0);
+          assert.ok(buildCausality({head,memory,events,links:[link,{...link,cause:'habit',effect:'broken'}]}).issues.some(x=>x.code==='CAUSAL_CYCLE'));
+          const knowledge=buildKnowledge({head,memory,records:[{id:'k',kind:'KNOWLEDGE',person:rank.person,target:'gift-intention',value:'UNKNOWN',episode:587,order:0,source:source('그 말을 기억해 둔 사람이 있다는 사실을 나즈나는 아직 알지 못했다')}]});
+          assert.equal(knowledgeAt(knowledge,{head,person:rank.person,target:'gift-intention',kind:'KNOWLEDGE',episode:587,order:0}).value,'UNKNOWN');
+          const threads=buildThreads({head,memory,records:[{id:'t',thread:'watch',action:'OPEN',episode:587,order:0,source:broken}]});
+          assert.equal(threadsAt(threads,{head,episode:587,order:0}).unresolved.length,1);
+          assert.equal(threadsAt(threads,{head,episode:586,order:99}).unresolved.length,0);
+          for(const x of [chronology,state,graph,knowledge,threads]){assert.equal(x.officialAdmission,false);assert.equal(x.semantic,'UNVERIFIED');}
+          assert.equal(readFileSync('canon/'+path,'utf8'),original);
+          console.log('LIVE_CONTINUITY_PASS '+JSON.stringify({modules:5,cp:[...original].length,scope:'ONE_PINNED_EPISODE_MANUALLY_DECLARED_CLAIMS_SYNTHETIC_NEGATIVE',officialAdmission:false}));
+          JS
