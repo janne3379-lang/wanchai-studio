@@ -30,4 +30,23 @@ jobs:
           const r=buildCanonState({source,expectedSha256,actors:[{id:'나즈나',place:'완차이서',energy:80,emotion:'미확인',quote:actorQuote}],places:[{id:'완차이서',quote}],facts:[],goals:[]});
           assert.equal(r.officialAdmission,false);
           console.log('CANON_STATE_PASS '+JSON.stringify({actors:r.state.actors.length,places:r.state.places.length,evidence:r.evidence.length,semantic:r.semantic,officialAdmission:r.officialAdmission}));
+          const actor={id:'나즈나',place:'완차이서',energy:80,emotion:'미확인',quote:actorQuote};
+          const base={source,expectedSha256,actors:[actor],places:[{id:'완차이서',quote}],facts:[{fact:'왕립홍콩경찰',quote}],goals:[{actor:'나즈나',fact:'proposed-goal'}]};
+          const build=(patch={})=>buildCanonState({...base,...patch});
+          const tests=[
+          ['valid hash',()=>assert.equal(build().sha256,expectedSha256)],
+          ['tampered source',()=>assert.throws(()=>build({source:source+'x'}),/CANON_HASH_MISMATCH/)],
+          ['invalid hash',()=>assert.throws(()=>build({expectedSha256:'bad'}),/INVALID_CANON_SOURCE/)],
+          ['actor evidence',()=>assert.equal(build().evidence[0].label,'나즈나')],
+          ['place evidence',()=>assert.equal(build().evidence[1].label,'완차이서')],
+          ['fact evidence',()=>assert.ok(build().state.facts.includes('왕립홍콩경찰'))],
+          ['missing evidence',()=>assert.throws(()=>build({actors:[{...actor,quote:'absent-evidence-123'}]}),/MISSING_CANON_EVIDENCE/)],
+          ['evidence offset',()=>assert.ok(build().evidence.every(e=>source.slice(e.offset,e.offset+e.quote.length)===e.quote))],
+          ['state creation',()=>assert.equal(build().state.actors[0].id,'나즈나')],
+          ['proposed goals',()=>{const x=build();assert.equal(x.state.goals[0].fact,'proposed-goal');assert.ok(!x.state.facts.includes('proposed-goal'));}],
+          ['admission blocked',()=>assert.equal(build().officialAdmission,false)],
+          ['real canon access',()=>assert.equal(createHash('sha256').update(source).digest('hex'),expectedSha256)]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R7_1_PASS '+n+'/'+tests.length);assert.equal(n,tests.length);
           JS
