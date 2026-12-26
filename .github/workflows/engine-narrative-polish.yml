@@ -1,5 +1,5 @@
 name: Narrative realization integration
-# Scene retest: explicit cross-character prerequisite transitions
+# Quality stage 1: suppress redundant prerequisite references
 on:
   workflow_dispatch:
   push:
