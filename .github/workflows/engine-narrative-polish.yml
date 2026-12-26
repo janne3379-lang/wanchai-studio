@@ -24,3 +24,5 @@ jobs:
           github-token: ${{ github.token }}
           path: checkpoint
       - run: node engine/narrative-polish.mjs checkpoint/transformer.pt
+
+      - run: node engine/narrative-connect.mjs
