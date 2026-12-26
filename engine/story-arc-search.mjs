@@ -1,0 +1,26 @@
+import {pendingGoals,transition} from './story-state.mjs';
+import {generateCandidates} from './story-candidates.mjs';
+import {rankCandidates} from './story-evaluation.mjs';
+export function searchStoryArc(initial,{links=[],tasks=[],maxEvents=100,maxStates=2000}={}){
+ if(!Number.isInteger(maxEvents)||maxEvents<1||maxEvents>500||!Number.isInteger(maxStates)||maxStates<1||maxStates>20000)throw Error('INVALID_SEARCH_LIMIT');
+ const key=e=>JSON.stringify([e.actor,e.type,e.target]);
+ const stack=[{state:structuredClone(initial),events:[],used:new Set()}];
+ let explored=0,best=stack[0],limited=false;
+ const seen=new Set();
+ while(stack.length&&explored<maxStates){
+  const node=stack.pop(),{state,events,used}=node;
+  const signature=JSON.stringify([state.actors,state.facts.slice().sort(),[...used].sort()]);
+  if(seen.has(signature))continue;
+  seen.add(signature);explored++;
+  if(pendingGoals(state).length<pendingGoals(best.state).length)best=node;
+  if(!pendingGoals(state).length)return report(node,'GOALS_REACHED');
+  if(events.length>=maxEvents){limited=true;continue;}
+  const ranked=rankCandidates(state,generateCandidates(state,{links,tasks})).filter(x=>!used.has(key(x.event)));
+  for(const {event,score} of ranked.reverse()){
+   const causes=(event.requires??[]).map(f=>events.findLast(e=>(e.add??[]).includes(f))?.id).filter(Boolean);
+   stack.push({state:transition(state,event),events:[...events,{...event,causes:[...new Set(causes)],score}],used:new Set([...used,key(event)])});
+  }
+ }
+ return report(best,stack.length||limited?'LIMIT_REACHED':'BLOCKED_NO_PLAN');
+ function report(node,status){return {status,events:node.events,state:node.state,pending:pendingGoals(node.state),explored,semantic:'UNVERIFIED',officialAdmission:false};}
+}
