@@ -5,7 +5,7 @@ export function partitionStoryScenes(scenes,{count=11}={}){
  const boundary=i=>{
   const a=scenes[i-1].event,b=scenes[i].event;
   const causal=(b.causes??[]).includes(a.id);
-  return (a.actor!==b.actor?3:0)+(a.type==='move'?2:0)-(causal?6:0);
+  return (a.actor!==b.actor?3:0)+(a.type==='move'?3:0)-(causal?6:0);
  };
  const dp=Array.from({length:count+1},()=>Array(n+1).fill(-Infinity));
  const prev=Array.from({length:count+1},()=>Array(n+1).fill(-1));
