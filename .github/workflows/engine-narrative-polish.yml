@@ -34,3 +34,5 @@ jobs:
       - run: node engine/narrative-scene-test.mjs checkpoint/transformer.pt
 
 # Quality stage 2: predicate variation and implicit links
+
+# Quality stage 2 repair: predicate agreement and connective regression
