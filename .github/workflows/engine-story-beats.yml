@@ -1,0 +1,35 @@
+name: R4 story beats
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createStoryState,transition} from './engine/story-state.mjs';
+          import {deriveBeats as derive} from './engine/story-beats.mjs';
+          const s=createStoryState({actors:[{id:'a',place:'A',energy:80,emotion:'평온'},{id:'b',place:'A',energy:80,emotion:'평온'}],places:['A','B'],facts:['ready']});
+          const e={id:'e',actor:'a',type:'move',target:'B',requires:['ready'],destination:'B',cost:5,emotion:'기쁨',add:['arrived'],remove:['ready']};
+          const r=derive(s,e),get=k=>r.beats.find(b=>b.kind===k);
+          const meet={id:'m',actor:'a',type:'meet',target:'b'};
+          const tests=[
+          ['precondition',()=>assert.equal(get('precondition').fact,'ready')],
+          ['action',()=>assert.equal(get('action').action,'move')],
+          ['movement',()=>assert.deepEqual([get('movement').from,get('movement').to],['A','B'])],
+          ['energy',()=>assert.equal(get('energy').to,75)],
+          ['emotion',()=>assert.equal(get('emotion').to,'기쁨')],
+          ['added fact',()=>assert.equal(get('fact_added').fact,'arrived')],
+          ['removed fact',()=>assert.equal(get('fact_removed').fact,'ready')],
+          ['reaction opportunity',()=>assert.equal(derive(s,meet).beats.find(b=>b.kind==='reaction_opportunity').actor,'b')],
+          ['invalid meeting',()=>assert.throws(()=>derive(s,{...meet,target:'missing'}),/INVALID_MEETING/)],
+          ['no invented changes',()=>assert.deepEqual(derive(s,{id:'x',actor:'a'}).beats.map(b=>b.kind),['action'])],
+          ['order and ids',()=>{assert.deepEqual(r.beats.map(b=>b.order),r.beats.map((_,i)=>i));assert.equal(new Set(r.beats.map(b=>b.id)).size,r.beats.length);}],
+          ['immutability',()=>{const before=structuredClone(s);derive(s,e);assert.deepEqual(s,before);}],
+          ['transition agreement',()=>assert.deepEqual(r.state,transition(s,e))],
+          ['semantic status',()=>assert.equal(r.semantic,'UNVERIFIED')]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R4_PASS '+n+'/'+tests.length);assert.equal(n,tests.length);
+          JS
