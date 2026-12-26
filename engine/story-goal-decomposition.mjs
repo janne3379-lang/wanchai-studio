@@ -1,5 +1,5 @@
 export function decomposeStoryGoals(state){
- const tasks=[],goals=[],taskLabels={},unsupported=[];
+ const tasks=[],goals=[],taskLabels={},taskActions={},unsupported=[];
  for(const g of state.goals){
   const actor=state.actors.find(a=>a.id===g.actor);
   if(!actor||!/(귀환|복귀|귀가) 준비$/.test(g.fact)){unsupported.push(g);continue;}
@@ -11,10 +11,12 @@ export function decomposeStoryGoals(state){
    goals.push({actor:g.actor,fact});
    tasks.push({actor:g.actor,place:actor.place,fact,requires,cost:1});
    taskLabels[fact]=label;
+   taskActions[fact]=id;
    requires=[fact];
   }
   tasks.push({actor:g.actor,place:actor.place,fact:g.fact,requires,cost:1});
   taskLabels[g.fact]='귀환 준비';
+  taskActions[g.fact]='완료';
  }
- return {tasks,goals,taskLabels,unsupported,status:'PROPOSED',semantic:'UNVERIFIED',officialAdmission:false};
+ return {tasks,goals,taskLabels,taskActions,unsupported,status:'PROPOSED',semantic:'UNVERIFIED',officialAdmission:false};
 }
