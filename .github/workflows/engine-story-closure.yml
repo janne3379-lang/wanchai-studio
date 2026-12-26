@@ -1,0 +1,38 @@
+name: R7-5 story closure
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {inspectStoryClosure as inspect} from './engine/story-closure.mjs';
+          import {generateIntegratedDraft} from './engine/story-integrated-draft.mjs';
+          const events=Array.from({length:11},(_,i)=>({id:'e'+i,actor:'나즈나',add:['f'+i],causes:i?['e'+(i-1)]:[]}));
+          const parts=events.map(event=>[{event,text:event.id}]);
+          const initial={goals:[{actor:'나즈나',fact:'f10'}]};
+          const final={facts:events.flatMap(e=>e.add),history:events};
+          const input={parts,initial,final,arcStatus:'GOALS_REACHED'};
+          const before=JSON.stringify(input),r=inspect(input);
+          const source='나즈나 완차이서';
+          const goals=Array.from({length:12},(_,i)=>({actor:'나즈나',fact:'f'+i}));
+          const tests=[
+          ['resolved goal',()=>assert.deepEqual(r.resolved,initial.goals)],
+          ['unresolved goal',()=>assert.equal(inspect({...input,final:{...final,facts:[]}}).unresolved.length,1)],
+          ['goal evidence',()=>assert.deepEqual(r.goalEvidence[0].eventIds,['e10'])],
+          ['causal linkage',()=>{assert.equal(r.status,'LINKED_CANDIDATE');assert.deepEqual(r.links,[{from:'e9',to:'e10'}]);}],
+          ['unlinked epilogue',()=>assert.equal(inspect({...input,parts:[...parts.slice(0,10),[{event:{...events[10],causes:[]}}]]}).status,'UNLINKED_EPILOGUE')],
+          ['missing epilogue',()=>assert.equal(inspect({...input,parts:parts.slice(0,10)}).status,'BLOCKED_EPILOGUE')],
+          ['epilogue identity',()=>assert.deepEqual(r.epilogueEventIds,['e10'])],
+          ['incomplete arc',()=>assert.equal(inspect({...input,arcStatus:'LIMIT_REACHED'}).status,'UNRESOLVED_GOALS')],
+          ['immutability',()=>assert.equal(JSON.stringify(input),before)],
+          ['admission blocked',()=>{assert.equal(r.officialAdmission,false);assert.equal(r.semantic,'UNVERIFIED');}],
+          ['integrated path',()=>{const draft=generateIntegratedDraft({canon:{source,expectedSha256:createHash('sha256').update(source).digest('hex'),actors:[{id:'나즈나',place:'완차이서',energy:100,emotion:'안정',quote:source}],places:[{id:'완차이서',quote:source}],goals},planning:{tasks:goals.map((g,i)=>({...g,place:'완차이서',cost:0,requires:i?['f'+(i-1)]:[]}))},taskLabels:Object.fromEntries(goals.map((g,i)=>[g.fact,'기록 '+i]))});assert.equal(draft.report.closure.status,'LINKED_CANDIDATE');assert.equal(draft.report.closure.resolved.length,12);assert.equal(draft.report.closure.officialAdmission,false);console.log('CLOSURE_REPORT '+JSON.stringify(draft.report.closure));}]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R7_5_CLOSURE_PASS '+n+'/'+tests.length);
+          assert.equal(n,tests.length);
+          JS
