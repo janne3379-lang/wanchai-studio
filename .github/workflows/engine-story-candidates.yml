@@ -1,0 +1,32 @@
+name: R2 story candidates
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createStoryState,transition} from './engine/story-state.mjs';
+          import {generateCandidates as gen} from './engine/story-candidates.mjs';
+          const make=(energy=80,place='A')=>createStoryState({actors:[{id:'a',place:'A',energy,emotion:'평온'},{id:'b',place,energy:80,emotion:'평온'}],places:['A','B'],goals:[{actor:'a',fact:'done'}]});
+          const s=make(),opts={links:[{from:'A',to:'B'}],tasks:[{actor:'a',place:'A',fact:'done'}]};
+          const has=(s,type,o=opts)=>gen(s,o).some(e=>e.actor==='a'&&e.type===type);
+          const tests=[
+          ['rest low',()=>assert.ok(has(make(20),'rest'))],
+          ['rest normal',()=>assert.ok(!has(s,'rest'))],
+          ['move',()=>assert.ok(has(s,'move'))],
+          ['move prerequisite',()=>assert.ok(!has(s,'move',{links:[{from:'A',to:'B',requires:['key']}]}))],
+          ['move energy',()=>assert.ok(!has(make(0),'move'))],
+          ['meet',()=>assert.ok(has(s,'meet'))],
+          ['meet remote',()=>assert.ok(!has(make(80,'B'),'meet'))],
+          ['meet duplicate',()=>assert.ok(!has(transition(s,gen(s,opts).find(e=>e.type==='meet')),'meet'))],
+          ['task',()=>assert.ok(has(s,'task'))],
+          ['task done',()=>assert.ok(!has(transition(s,gen(s,opts).find(e=>e.type==='task')),'task'))],
+          ['determinism',()=>assert.deepEqual(gen(s,opts),gen(s,opts))],
+          ['immutability',()=>{const before=structuredClone(s);gen(s,opts);assert.deepEqual(s,before);}]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R2_PASS '+n+'/'+tests.length);assert.equal(n,tests.length);
+          JS
