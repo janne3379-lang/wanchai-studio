@@ -1,3 +1,4 @@
+import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 import {createStoryState,transition} from './story-state.mjs';
 import {searchStoryArc} from './story-arc-search.mjs';
@@ -21,6 +22,7 @@ export function realizeCausalArc(initial,events,options={}){
  }
  return {paragraphs:output,state,semantic:'UNVERIFIED',officialAdmission:false};
 }
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
 const initial=createStoryState({actors:[{id:'나즈나',place:'완차이서',energy:100,emotion:'평온'}],places:['완차이서'],goals:[{actor:'나즈나',fact:'done'}]});
 const tasks=[{actor:'나즈나',place:'완차이서',fact:'list',cost:1},{actor:'나즈나',place:'완차이서',fact:'bag',requires:['list'],cost:1},{actor:'나즈나',place:'완차이서',fact:'done',requires:['bag'],cost:1}];
 const plan=searchStoryArc(initial,{tasks:tasks.slice(0,2).concat(tasks[2])});
@@ -33,3 +35,5 @@ const forged=realizeCausalArc(expanded,arc.events.map((e,i)=>i===1?{...e,causes:
 const checks={goal:arc.status==='GOALS_REACHED',three:out.paragraphs.length===3,trace:out.paragraphs.every(p=>p.sentences.length&&p.sentences.every(s=>s.sourceBeatIds.length)),order:out.paragraphs.map(p=>p.eventId).join('|')===arc.events.map(e=>e.id).join('|'),linked:out.paragraphs.slice(1).every(p=>p.relation==='PREREQUISITE_SEQUENCE'&&p.text.startsWith('그 뒤 ')),forged:forged.paragraphs[1]?.relation==='SEQUENCE',noInventedMotive:out.paragraphs.every(p=>!p.text.includes('때문에')),state:out.state.facts.includes('done')};
 console.log('CAUSAL_REPORT '+JSON.stringify({checks,text:out.paragraphs.map(p=>p.text).join(' '),semantic:'UNVERIFIED'}));
 assert.ok(Object.values(checks).every(Boolean));
+
+}
