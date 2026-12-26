@@ -12,6 +12,20 @@ export function generateScene(initial,planning,options,checkpoint){
   const b=p.beats.find(b=>b.id===s.beatId);
   return {...s,actor:b.actor,kind:b.kind,eventId:p.eventId,dialogue:s.text.includes('“'),boundary:b.kind!=='action'};
  }));
+ // Vary only licensed task predicates; preserve object and actor.
+ const counts=new Map();
+ const variants={확인:['확인했다.','확인해 보았다.'],점검:['점검했다.','점검해 보았다.'],정리:['정리했다.','정리를 마쳤다.']};
+ for(const e of entries){
+  const b=raw.paragraphs.find(p=>p.eventId===e.eventId)?.beats.find(b=>b.id===e.beatId);
+  const action=b?.action==='task'&&options.taskActions?.[b.target];
+  if(!variants[action]||e.dialogue)continue;
+  const n=counts.get(action)??0;counts.set(action,n+1);
+  // Keep first clause conjugation compatible with the existing composer.
+  if(n%2===1&&e.text.endsWith(variants[action][0])){
+   e.text=e.text.slice(0,-variants[action][0].length)+variants[action][1];
+   e.lexicalVariant=true;
+  }
+ }
  const connected=connectNarrative(entries);
  // Preserve verified prerequisite links at sentence boundaries, without asserting motives.
  const byEvent=new Map(raw.paragraphs.map(p=>[p.eventId,p]));
@@ -28,12 +42,14 @@ export function generateScene(initial,planning,options,checkpoint){
    if(source&&endings[action]){
     e.connector=previous.sourceBeatIds.some(id=>raw.paragraphs.find(p=>p.eventId===source.id)?.beats.some(b=>b.id===id))?'그 작업을 마친 뒤,':particle(source.actor,'subject')+' '+particle(options.taskLabels[source.target],'object')+' '+endings[action]+',';
     if(e.connector==='그 작업을 마친 뒤,'){
-     e.connector=['이어서','그 다음에는','뒤이어'][linkIndex++%3];
+     // A chronological sequence needs no overt connective at every boundary.
+     const n=linkIndex++;
+     e.connector=n%3===0?'이어서':n%3===1?'':'뒤이어';
      e.anaphoric=true;
     }
     e.linkEvidence=source.id;
    }else e.connector=links[linkIndex++%links.length];
-   e.text=e.connector+' '+e.text;
+   if(e.connector)e.text=e.connector+' '+e.text;
   }
  }
  // Realize location from the actual initial state, not invented sensory details.
@@ -59,3 +75,6 @@ console.log('SCENE_REPORT '+JSON.stringify({checks,characters:[...s.text].length
 console.log('SCENE_GATE '+(Object.values(checks).every(Boolean)?'FUNCTIONAL_PASS_ONLY':'BLOCKED'));
 const quality={duplicateActionReferences:s.connected.filter(x=>x.linkEvidence&&!x.anaphoric).length,anaphoricTransitions:s.connected.filter(x=>x.anaphoric).length,distinctConnectors:new Set(s.connected.map(x=>x.connector).filter(Boolean)).size};
 console.log('QUALITY_REPORT '+JSON.stringify({quality,checks:{reducedRepetition:quality.duplicateActionReferences<11,trace:checks.trace,dialogue:checks.dialogue,coverage:checks.eventCoverage,diversity:quality.distinctConnectors>=3},semantic:'UNVERIFIED'}));
+
+const style={variants:s.entries.filter(x=>x.lexicalVariant).length,implicitLinks:s.connected.filter(x=>x.linkEvidence&&!x.connector).length,explicitLinks:s.connected.filter(x=>x.connector).length,doubleTopic:(s.text.match(/그 다음에는\s+\S+[은는]\s/g)??[]).length,postCoverage:s.arc.events.every(e=>s.polished.some(x=>x.sourceBeatIds.some(id=>s.raw.paragraphs.find(p=>p.eventId===e.id)?.beats.some(b=>b.id===id))))};
+console.log('STYLE_REPORT '+JSON.stringify({style,checks:{variation:style.variants>=5,lessConnectors:style.explicitLinks<12,doubleTopic:style.doubleTopic===0,trace:checks.trace,dialogue:checks.dialogue,coverage:style.postCoverage,noDuplicate:quality.duplicateActionReferences===0},semantic:'UNVERIFIED'}));
