@@ -42,3 +42,5 @@ jobs:
 # Quality stage 4: grounded emotional and dialogue realization
 
 # Quality stage 5: combined spatial and interaction length tests
+
+# Quality stage 5 repair: distinct objects and report deduplication
