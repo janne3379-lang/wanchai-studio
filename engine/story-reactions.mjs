@@ -1,4 +1,5 @@
-export function deriveReactions(beats,profiles){
+export function deriveReactions(beats,profiles,{history=[]}={}){
+ const used=new Set(history.map(r=>JSON.stringify([r.actor,r.dialogue])));
  const out=[];
  for(const b of beats){
   if(!['reaction_opportunity','emotion','action'].includes(b.kind))continue;
@@ -10,8 +11,10 @@ export function deriveReactions(beats,profiles){
   if(!intent)continue;
   const formal=p.register==='formal'||relation==='superior'||relation==='unknown';
   const lines=intent==='greet'?(formal?['안녕하세요.','오셨습니까?']:['안녕.','왔어?']):intent==='acknowledge'?(formal?['확인하겠습니다.','알겠습니다.']:['확인할게.','알겠어.']):[];
-  const dialogue=lines.length?lines[p.temperament==='expressive'?1:0]:null;
-  out.push({actor:b.actor,beatId:b.id,intent,relation,register:formal?'formal':'casual',emotion:b.to??b.observedEmotion??null,dialogue,status:'PROPOSED',semantic:'UNVERIFIED'});
+  const preferred=p.temperament==='expressive'?[...lines].reverse():lines;
+  const dialogue=preferred.find(line=>!used.has(JSON.stringify([b.actor,line])))??null;
+  if(dialogue)used.add(JSON.stringify([b.actor,dialogue]));
+  out.push({actor:b.actor,beatId:b.id,intent,relation,register:formal?'formal':'casual',emotion:b.to??b.observedEmotion??null,dialogue,dialogueStatus:dialogue?'REALIZED':lines.length?'EXHAUSTED':'NOT_REQUIRED',status:'PROPOSED',semantic:'UNVERIFIED'});
  }
  return out;
 }
