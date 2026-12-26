@@ -1,0 +1,40 @@
+name: R7-3 story paragraph
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {realizeStoryParagraph as realize} from './engine/story-paragraph.mjs';
+          const beat=(kind,fields={})=>({id:'b1',actor:'하치만',kind,...fields});
+          const run=(b,options={},reactions=[])=>realize({paragraphs:[{beat:b,reactions}]},options);
+          const move=beat('action',{action:'move',target:'식당'});
+          const task=beat('action',{action:'task',target:'done'});
+          const reaction={beatId:'b1',actor:'하치만',dialogue:'알겠습니다.'};
+          const first=run(move);
+          const tests=[
+          ['movement',()=>assert.match(first.text,/식당으로 향했다/)],
+          ['meeting',()=>assert.match(run(beat('action',{action:'meet',target:'나즈나'})).text,/나즈나와 만났다/)],
+          ['rest',()=>assert.match(run(beat('action',{action:'rest'})).text,/잠시 쉬었다/)],
+          ['task',()=>assert.match(run(task,{taskLabels:{done:'업무'}}).text,/업무를 처리했다/)],
+          ['particles',()=>assert.match(run(beat('action',{action:'move',target:'서울'})).text,/서울로 향했다/)],
+          ['emotion',()=>assert.match(run(beat('emotion',{from:'긴장',to:'안정'})).text,/긴장에서 안정/)],
+          ['precondition',()=>assert.match(run(beat('precondition',{fact:'ready'}),{factLabels:{ready:'준비 완료'}}).text,/준비 완료/)],
+          ['fact added',()=>assert.match(run(beat('fact_added',{fact:'ready'}),{factLabels:{ready:'준비 완료'}}).text,/성립했다/)],
+          ['fact removed',()=>assert.match(run(beat('fact_removed',{fact:'ready'}),{factLabels:{ready:'준비 완료'}}).text,/더 이상 유지되지 않았다/)],
+          ['dialogue',()=>assert.match(run(task,{taskLabels:{done:'업무'}},[reaction]).text,/알겠습니다/)],
+          ['variation',()=>assert.notEqual(run(move,{history:[first.text]}).text,first.text)],
+          ['repeat blocked',()=>{const second=run(move,{history:[first.text]});const third=run(move,{history:[first.text,second.text]});assert.equal(third.text,'');assert.equal(third.omitted[0].reason,'REPEATED_SURFACE');}],
+          ['unsupported',()=>assert.equal(run(task).omitted[0].reason,'UNSUPPORTED_ACTION')],
+          ['unlinked dialogue',()=>assert.ok(!run(move,{},[{...reaction,beatId:'wrong'},{...reaction,actor:'나즈나'}]).text.includes('알겠습니다'))],
+          ['traceability',()=>assert.ok(run(task,{taskLabels:{done:'업무'}},[reaction]).sentences.every(s=>s.beatId==='b1'))],
+          ['admission blocked',()=>{assert.equal(first.officialAdmission,false);assert.equal(first.semantic,'UNVERIFIED');}]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R7_3_PASS '+n+'/'+tests.length);
+          console.log('PARAGRAPH_SAMPLE '+JSON.stringify(run(task,{taskLabels:{done:'업무'}},[reaction])));
+          assert.equal(n,tests.length);
+          JS
