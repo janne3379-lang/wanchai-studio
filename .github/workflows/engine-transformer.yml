@@ -1,5 +1,5 @@
 name: Independent transformer training
-# Korean grammar contrastive curriculum
+# Complex clause correction curriculum
 on:
   workflow_dispatch:
   push:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: independent-transformer
-          run-id: 51927109732
+          run-id: 51932747323
           github-token: ${{ github.token }}
           path: checkpoint
       - run: python engine/train_transformer.py --corpus canon/releases --resume checkpoint/transformer.pt --steps 5000 --output transformer.pt
