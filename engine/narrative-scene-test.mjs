@@ -26,7 +26,11 @@ export function generateScene(initial,planning,options,checkpoint){
    const action=source&&options.taskActions?.[source.target];
    const endings={확인:'확인한 뒤',정리:'정리한 뒤',점검:'점검한 뒤',완료:'마친 뒤'};
    if(source&&endings[action]){
-    e.connector=particle(source.actor,'subject')+' '+particle(options.taskLabels[source.target],'object')+' '+endings[action]+',';
+    e.connector=previous.sourceBeatIds.some(id=>raw.paragraphs.find(p=>p.eventId===source.id)?.beats.some(b=>b.id===id))?'그 작업을 마친 뒤,':particle(source.actor,'subject')+' '+particle(options.taskLabels[source.target],'object')+' '+endings[action]+',';
+    if(e.connector==='그 작업을 마친 뒤,'){
+     e.connector=['이어서','그 다음에는','뒤이어'][linkIndex++%3];
+     e.anaphoric=true;
+    }
     e.linkEvidence=source.id;
    }else e.connector=links[linkIndex++%links.length];
    e.text=e.connector+' '+e.text;
@@ -53,3 +57,5 @@ const checks={length:[...s.text].length>=500,goal:s.arc.status==='GOALS_REACHED'
 console.log('SCENE_REPORT '+JSON.stringify({checks,characters:[...s.text].length,events:s.arc.events.length,groundedTransitions:s.connected.filter(x=>x.linkEvidence).length,connectors:s.connected.filter(x=>x.connector).length,inputSentences:s.entries.length,outputSentences:s.polished.length,text:s.text,semantic:'UNVERIFIED',fixture:'synthetic predefined tasks'}));
 // Record unmet quality gates without disguising them as successful literary acceptance.
 console.log('SCENE_GATE '+(Object.values(checks).every(Boolean)?'FUNCTIONAL_PASS_ONLY':'BLOCKED'));
+const quality={duplicateActionReferences:s.connected.filter(x=>x.linkEvidence&&!x.anaphoric).length,anaphoricTransitions:s.connected.filter(x=>x.anaphoric).length,distinctConnectors:new Set(s.connected.map(x=>x.connector).filter(Boolean)).size};
+console.log('QUALITY_REPORT '+JSON.stringify({quality,checks:{reducedRepetition:quality.duplicateActionReferences<11,trace:checks.trace,dialogue:checks.dialogue,coverage:checks.eventCoverage,diversity:quality.distinctConnectors>=3},semantic:'UNVERIFIED'}));
