@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import {createStoryState} from './story-state.mjs';
+import {searchStoryArc} from './story-arc-search.mjs';
+import {realizeCausalArc} from './narrative-causal.mjs';
+import {connectNarrative} from './narrative-connect.mjs';
+import {polishParagraphs} from './narrative-polish.mjs';
+export function generateScene(initial,planning,options,checkpoint){
+ const arc=searchStoryArc(initial,planning);
+ const raw=realizeCausalArc(initial,arc.events,options);
+ const entries=raw.paragraphs.flatMap(p=>p.sentences.map(s=>{
+  const b=p.beats.find(b=>b.id===s.beatId);
+  return {...s,actor:b.actor,kind:b.kind,eventId:p.eventId,dialogue:s.text.includes('“'),boundary:b.kind!=='action'};
+ }));
+ const connected=connectNarrative(entries);
+ const polished=polishParagraphs([{sentences:connected}],checkpoint)[0].sentences;
+ const text=polished.map(s=>s.text).join(' ');
+ return {arc,raw,entries,connected,polished,text};
+}
+const actor='민서',other='준호',place='자료실';
+const labels=['인수인계 명단','오전 접수 서류','미처리 요청 목록','보관함 열쇠','서류 분류표','반납 예정 자료','대출 기록','자료실 출입 기록','오후 방문 일정','예약 신청서','분실 신고 목록','반납 확인서','업무용 가방','회의 자료','전달할 안내문','수신 확인 목록','자료 보관 위치','문서 번호 목록','인수인계 서류','업무 마감 기록','내일 업무 일정','개인 소지품','최종 점검표','업무 인수인계'];
+const tasks=labels.map((label,i)=>({actor:i%4<2?actor:other,place,fact:'t'+i,requires:i?['t'+(i-1)]:['met:'+JSON.stringify([actor,other].sort())],cost:1}));
+const initial=createStoryState({actors:[actor,other].map(id=>({id,place,energy:100,emotion:'평온'})),places:[place],goals:tasks.map(t=>({actor:t.actor,fact:t.fact}))});
+const options={profiles:[actor,other].map(id=>({actor:id,register:'casual',temperament:'reserved',relationships:[{actor:id===actor?other:actor,kind:'peer'}]})),taskLabels:Object.fromEntries(tasks.map((t,i)=>[t.fact,labels[i]])),taskActions:Object.fromEntries(tasks.map((t,i)=>[t.fact,i===23?'완료':['확인','정리','점검'][i%3]]))};
+const s=generateScene(initial,{tasks,maxEvents:40},options,process.argv[2]);
+const ids=x=>x.flatMap(e=>e.sourceBeatIds);
+const checks={length:[...s.text].length>=500,goal:s.arc.status==='GOALS_REACHED',trace:JSON.stringify(ids(s.entries))===JSON.stringify(ids(s.polished)),eventCoverage:s.arc.events.every(e=>s.entries.some(x=>x.eventId===e.id)),unique:new Set(s.polished.map(x=>x.text)).size===s.polished.length,dialogue:s.entries.filter(x=>x.dialogue).length>0&&s.entries.filter(x=>x.dialogue).every(x=>s.polished.some(y=>y.text===x.text&&y.actor===x.actor)),preservation:s.connected.filter((x,i)=>x.text===s.polished[i].text).length/Math.max(1,s.connected.length)>=.95,composition:s.connected.length<s.entries.length};
+console.log('SCENE_REPORT '+JSON.stringify({checks,characters:[...s.text].length,events:s.arc.events.length,inputSentences:s.entries.length,outputSentences:s.polished.length,text:s.text,semantic:'UNVERIFIED',fixture:'synthetic predefined tasks'}));
+// Record unmet quality gates without disguising them as successful literary acceptance.
+console.log('SCENE_GATE '+(Object.values(checks).every(Boolean)?'FUNCTIONAL_PASS_ONLY':'BLOCKED'));
