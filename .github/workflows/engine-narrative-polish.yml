@@ -30,3 +30,5 @@ jobs:
       - run: node engine/narrative-causal.mjs
 
       - run: node engine/narrative-reaction-test.mjs
+
+      - run: node engine/narrative-scene-test.mjs checkpoint/transformer.pt
