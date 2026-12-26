@@ -18,17 +18,18 @@ jobs:
           node --input-type=module <<'JS'
           import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
           import {join} from 'node:path';
-          import {indexCorpus,generateContextCandidate} from './engine/corpus-context.mjs';
+          import {generateSentenceCandidate,deduplicateDocuments} from './engine/corpus-sentence.mjs';
           const walk=p=>readdirSync(p,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(join(p,e.name)):[join(p,e.name)]);
           const files=walk('canon/releases').filter(p=>/ORIGINAL_MANUSCRIPT\.md$/i.test(p)).sort();
           const heldout=files.filter(p=>/SC587_R1/.test(p));
           const training=files.filter(p=>!heldout.includes(p));
-          const index=indexCorpus(training.map(id=>({id,text:readFileSync(id,'utf8')})));
+          const documents=deduplicateDocuments(training.map(id=>({id,text:readFileSync(id,'utf8')})));
           let seed=12345;const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
           const queries=['나즈나 완차이서 실습 종료','하치만 생도 저녁 식사','완차이 경찰서 동료 대화'];
-          const results=queries.map(query=>({query,...generateContextCandidate(index,query,{limit:3000,random})}));
-          const report={trainingDocuments:training.length,heldoutDocuments:heldout.length,indexedParagraphs:index.blocks.length,results:results.map(({text,...r})=>({...r,cp:[...text].length})),creativeAcceptance:'NOT_DEMONSTRATED',semantic:'UNVERIFIED'};
+          const results=queries.map(query=>({query,...generateSentenceCandidate(documents,query,{count:100,random})}));
+          const report={trainingDocuments:training.length,heldoutDocuments:heldout.length,uniqueDocuments:documents.length,results:results.map(({text,...r})=>({...r,cp:[...text].length})),creativeAcceptance:'NOT_DEMONSTRATED',semantic:'UNVERIFIED'};
           console.log('CORPUS_REPORT '+JSON.stringify(report));
+          console.log('SAMPLE '+JSON.stringify(results.map(r=>r.text.slice(0,600))));
           writeFileSync('corpus-candidate.txt',results.map(r=>r.query+'\n'+r.text).join('\n\n'));
           writeFileSync('corpus-report.json',JSON.stringify(report,null,2));
           JS
