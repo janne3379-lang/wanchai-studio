@@ -1,0 +1,38 @@
+name: Scene pattern validation
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {buildStoryCorpus} from './engine/story-corpus-context.mjs';
+          import {learnScenePatterns,proposeSceneExpressions} from './engine/scene-patterns.mjs';
+          const index=buildStoryCorpus([{id:'SC1_R1',text:'나즈나는 가방을 정리했다. 나즈나는 책상 위의 물건을 천천히 살펴보았다.'}]);
+          const opts={actors:['나즈나'],query:'나즈나는 가방을 정리했다'};
+          const p=learnScenePatterns(index,opts);
+          const event={actor:'하치만',target:'가방',action:'정리'};
+          const c=proposeSceneExpressions(p,event);
+          assert.equal(c[0]?.text,'하치만은 가방을 정리했다.');console.log('PASS actor and particle');
+          assert.equal(proposeSceneExpressions(p,{...event,target:'식당'}).length,0);console.log('PASS target');
+          assert.equal(proposeSceneExpressions(p,{...event,action:'이동'}).length,0);console.log('PASS action');
+          assert.equal(proposeSceneExpressions(p,{...event,history:c.map(x=>x.text)}).length,0);console.log('PASS duplicate');
+          assert.equal(learnScenePatterns(index,{...opts,exclude:['SC1_R1']}).length,0);console.log('PASS exclusion');
+          const source=readFileSync('canon/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md','utf8');
+          const actual=learnScenePatterns(buildStoryCorpus([{id:'SC587_R1',text:source}]),{actors:['나즈나','사쿠','켄타'],query:'나즈나 사쿠 켄타 손목시계'});
+          const candidates=proposeSceneExpressions(actual,{actor:'나즈나',target:'시계',action:'보'});
+          console.log('SCENE_REPORT '+JSON.stringify({patterns:actual.length,candidates:candidates.length,samples:candidates.slice(0,5),realCanonGate:candidates.length?'CANDIDATE_AVAILABLE':'FAIL_NO_CANDIDATE',semantic:'UNVERIFIED'}));
+          console.log('SCENE_UNIT_PASS 5/5');
+          JS
