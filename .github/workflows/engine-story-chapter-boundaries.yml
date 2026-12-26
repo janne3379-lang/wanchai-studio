@@ -10,6 +10,7 @@ jobs:
           import assert from 'node:assert/strict';
           import {partitionStoryScenes as partition} from './engine/story-chapter-boundaries.mjs';
           import {generateIntegratedDraft} from './engine/story-integrated-draft.mjs';
+          import {particle} from './engine/korean-realizer.mjs';
           import {createHash} from 'node:crypto';
           const scenes=Array.from({length:12},(_,i)=>({event:{id:String(i),actor:i<5?'A':'B',type:'task',causes:i&&i!==5?[String(i-1)]:[]},text:'scene '+i}));
           const r=partition(scenes,{count:2});
@@ -19,6 +20,8 @@ jobs:
           const goals=Array.from({length:12},(_,i)=>({actor:'나즈나',fact:'f'+i}));
           const integrated=generateIntegratedDraft({canon:{source,expectedSha256:createHash('sha256').update(source).digest('hex'),actors:[{id:'나즈나',place:'완차이서',energy:100,emotion:'안정',quote:source}],places:[{id:'완차이서',quote:source}],goals},planning:{tasks:goals.map((g,i)=>({...g,place:'완차이서',cost:0,requires:i?['f'+(i-1)]:[]}))},taskLabels:Object.fromEntries(goals.map((g,i)=>[g.fact,'기록 '+i]))});
           const tests=[
+          ['numeric object particles',()=>assert.deepEqual(Array.from({length:10},(_,i)=>particle('기록 '+i,'object').at(-1)),['을','을','를','을','를','를','을','을','을','를'])],
+          ['numeric direction particles',()=>assert.deepEqual([particle('1','direction'),particle('6','direction'),particle('8','direction')],['1로','6으로','8로'])],
           ['part count',()=>assert.equal(partition(scenes,{count:11}).parts.length,11)],
           ['order',()=>assert.deepEqual(r.parts.flat(),scenes)],
           ['no loss',()=>assert.equal(r.parts.flat().length,12)],
