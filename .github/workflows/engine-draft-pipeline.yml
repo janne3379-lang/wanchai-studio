@@ -18,13 +18,16 @@ jobs:
           import {assembleDraft} from './engine/draft-pipeline.mjs';
           const head='a'.repeat(40),path='fixture.md',quote='완차이서',source={path,line:1,quote};
           const identity={episode:588,revision:1,ks:'KS-8.48'};
-          const parts=Array.from({length:12},(_,index)=>({index,scene:{episode:588,date:'1987-08-31',place:quote,source,cast:['나즈나'],beats:[{id:'a',order:0,actor:'나즈나',kind:'PROPOSED',clause:{subject:'나즈나',object:'서류',verb:'확인하다'}}]}}));
+          const parts=Array.from({length:12},(_,index)=>({index,scene:{episode:588,date:'1987-08-31',place:quote,source,cast:['나즈나'],beats:[{id:'a',order:0,actor:'나즈나',kind:'PROPOSED',clause:{subject:'나즈나',object:['서류','기록','문서','수첩','시계','보고서','사진','편지','지도','명단','장부','증명서'][index],verb:'확인하다'}}]}}));
           const input={head,branch:'test',files:[{path,text:quote}],voiceEntries:[],episodes:[{episode:588,start:'1987-08-31',end:'1987-08-31',mode:'CURRENT',source}],parts,identity};
           let n=0;const eq=(a,b)=>{assert.equal(a,b);n++;},bad=async(f,p)=>{await assert.rejects(f,p);n++;};
           const r=await assembleDraft(input);
           eq(r.parts,12);
           eq(r.text.split('\n\n').length,12);
-          eq(r.repetitions.length,11);
+          eq(r.repetitions.length,0);
+          eq(r.preflight.ratio,1);
+          const repeated=parts.map(p=>({...p,scene:{...p.scene,beats:parts[0].scene.beats}}));
+          await bad(()=>assembleDraft({...input,parts:repeated}),/BLOCKED_REPETITION/);
           eq(r.checks.structure.status,'VIOLATION');
           eq(r.checks.length.status,'VIOLATION');
           eq(r.review.axes.length,6);
@@ -42,5 +45,5 @@ jobs:
           await bad(()=>assembleDraft({...input,episodes:[{...input.episodes[0],mode:'UNKNOWN'}]}),/CHRONOLOGY_ISSUES/);
           await bad(()=>assembleDraft({...input,revisionRequest:{authorized:[],edits:[{authorizationId:'a',start:0,end:3,before,after}]}}),/UNAUTHORIZED_EDIT/);
           eq(parts[0].scene.beats[0].preview,undefined);
-          console.log('DRAFT_PIPELINE_PASS '+n+'/18');
+          console.log('DRAFT_PIPELINE_PASS '+n+'/20');
           JS
