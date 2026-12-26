@@ -36,10 +36,14 @@ jobs:
           const eventPlan=generateEvents({initial:['start'],goal:['done'],rules:[{id:'a',actor:'나즈나',requires:['start'],add:['ready'],remove:[]},{id:'b',actor:'켄타',requires:['ready'],add:['done'],remove:[]}]});
           const expression=selectExpression({relation:'cause',evidence:true});
           console.log('REMEDIATION_PROBES',JSON.stringify({eventPlan,expression}));
-          const t=performance.now(),r=await assembleDraft({...base,parts}),ms=Math.round(performance.now()-t);
-          const cp=[...r.text].length,unique=2400-r.repetitions.length;
-          assert.equal(r.parts,12);assert.equal(r.officialAdmission,false);assert.equal(r.status,'BLOCKED_UNVERIFIED');assert.equal(readFileSync('canon/'+path,'utf8'),text);
-          const report={scope:'SYNTHETIC_BEATS_WITH_PINNED_CANON_LOCATION_ONLY',cp,ms,beats:2400,unique,repeated:r.repetitions.length,length:r.checks.length.status,structure:r.checks.structure.status,semantic:r.semantic,officialAdmission:false,autonomousLongFiction:'NOT_DEMONSTRATED',stage7:'BLOCKED_CAPABILITY',eventPlan,expression,integrated:false};
+          let blocked;
+          try{await assembleDraft({...base,parts});}catch(e){if(e.message!=='BLOCKED_REPETITION')throw e;blocked=e.preflight;}
+          assert.ok(blocked);assert.equal(blocked.total,2400);assert.equal(blocked.unique,108);
+          const autoParts=Array.from({length:12},(_,index)=>{const actor=actors[index%3],object=objects[Math.floor(index/3)],verb='확인하다';return {index,scene:{episode:588,date:'1987-08-31',place:'완차이서',source,cast:actors,eventPlan:{initial:['start'],goal:['done'],rules:[{id:'a',actor,requires:['start'],add:['done'],remove:[],clause:{subject:actor,object,verb}}]}}};});
+          const layout={title:'완차이',episodeTitle:'시험용 후보',intro:['1987년 8월 31일 오후.','시험용 도입 문단이다.','시험용 세 번째 문단이다.'],chapterTitles:Array.from({length:10},(_,i)=>'시험 '+(i+1)),epilogueTitle:'시험 종료',closing:Array.from({length:7},(_,i)=>'시험용 종결 문단 '+(i+1)+'이며 실제 정본의 내용이나 창작 품질을 인증하지 않는다.')};
+          const t=performance.now(),r=await assembleDraft({...base,parts:autoParts,layout}),ms=Math.round(performance.now()-t);
+          assert.equal(r.parts,12);assert.equal(r.preflight.ratio,1);assert.equal(r.officialAdmission,false);assert.equal(readFileSync('canon/'+path,'utf8'),text);
+          const report={scope:'INTEGRATED_SHORT_FIXTURE_AND_LONG_REPETITION_REJECTION',cp:[...r.text].length,ms,preflight:r.preflight,blockedLong:{total:blocked.total,unique:blocked.unique,ratio:blocked.ratio},structure:r.checks.structure,length:r.checks.length.status,semantic:r.semantic,officialAdmission:false,autonomousLongFiction:'NOT_DEMONSTRATED',stage7:'BLOCKED_CAPABILITY',integrated:true};
           writeFileSync('long-capability-report.json',JSON.stringify(report,null,2));
           console.log('LONG_CAPABILITY_REPORT '+JSON.stringify(report));
           JS
