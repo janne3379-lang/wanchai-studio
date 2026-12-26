@@ -1,0 +1,41 @@
+name: R7-5 long fiction acceptance
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {generateIntegratedDraft as generate} from './engine/story-integrated-draft.mjs';
+          const source=readFileSync('canon/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md','utf8');
+          const quote='1987년 8월 31일 월요일 늦은 오후. 영국령 홍콩, 왕립홍콩경찰 완차이서.';
+          const actorQuote=source.split('\n').find(s=>s.includes('나즈나'));
+          const canon={source,expectedSha256:'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3',actors:[{id:'나즈나',place:'완차이서',energy:100,emotion:'미확인',quote:actorQuote}],places:[{id:'완차이서',quote}],goals:[{actor:'나즈나',fact:'실습 종료 후 귀환 준비'}]};
+          const r=generate({canon,planning:{maxEvents:100,maxStates:2000},profiles:[{actor:'나즈나',register:'formal',temperament:'reserved'}]});
+          const checks={canonHash:r.report.canonSha256===canon.expectedSha256,goal:r.report.arcStatus==='GOALS_REACHED',length:r.report.cp>=40000&&r.report.cp<=50000,structure:r.report.structure?.status==='STRUCTURAL_PASS_ONLY',closure:r.report.closure?.status==='LINKED_CANDIDATE',nonempty:r.report.sentences>0,exactUniqueness:r.report.sentences>0&&r.report.uniqueSentences===r.report.sentences,semantic:false,canonConsistency:false,independentCreativePlanning:r.report.arcStatus==='GOALS_REACHED'&&r.report.events>0};
+          const report={scope:'REAL_CANON_GOAL_ONLY_NO_SCRIPTED_TASKS_OR_LAYOUT',checks,engine:r.report,acceptance:Object.values(checks).every(Boolean)?'PASS':'FAIL',semanticReview:'NOT_PERFORMED',officialAdmission:false};
+          for(const [k,v] of Object.entries(checks))console.log((v?'PASS ':'FAIL ')+k);
+          console.log('LONG_ACCEPTANCE '+JSON.stringify(report));
+          writeFileSync('long-acceptance-report.json',JSON.stringify(report,null,2));
+          writeFileSync('long-acceptance-candidate.md',r.text);
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: long-fiction-acceptance
+          path: |
+            long-acceptance-report.json
+            long-acceptance-candidate.md
+      - run: |
+          node --input-type=module -e "import {readFileSync} from 'node:fs'; if(JSON.parse(readFileSync('long-acceptance-report.json','utf8')).acceptance!=='PASS')process.exit(1)"
