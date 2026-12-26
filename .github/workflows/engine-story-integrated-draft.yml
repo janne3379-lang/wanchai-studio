@@ -18,6 +18,7 @@ jobs:
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {readFileSync,writeFileSync} from 'node:fs';
+          import {buildStoryCorpus} from './engine/story-corpus-context.mjs';
           import {generateIntegratedDraft as generate} from './engine/story-integrated-draft.mjs';
           const source=readFileSync('canon/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md','utf8');
           const quote='1987년 8월 31일 월요일 늦은 오후. 영국령 홍콩, 왕립홍콩경찰 완차이서.';
@@ -29,11 +30,17 @@ jobs:
           const layout={identity:{episode:588,revision:1,ks:'KS-8.48'},title:'완차이',episodeTitle:'통합시험 후보',intro:['1987년 8월 31일 오후.','시험용 도입 문단이다.','정본 승인 대상이 아니다.'],chapterTitles:Array.from({length:10},(_,i)=>'시험 '+(i+1)),epilogueTitle:'시험 종료',closing:Array.from({length:7},(_,i)=>'시험용 종결 문단 '+(i+1)+'이며 창작 품질을 인증하지 않는다.')};
           const base={canon,planning,taskLabels,layout};
           const r=generate(base);
+          const corpusIndex=buildStoryCorpus([{id:'SC587_R1',text:source}]);
+          const live=generate({canon:{...canon,goals:[{actor:'나즈나',fact:'실습 종료 후 귀환 준비'}]},corpusIndex});
+          console.log('LIVE_CORPUS_REPORT '+JSON.stringify({events:live.report.events,cp:live.report.cp,evidence:live.trace.map(t=>t.corpusEvidence),text:live.text,status:live.report.status}));
+          writeFileSync('live-corpus-candidate.md',live.text);
           const short={...base,canon:{...canon,goals:goals.slice(0,1)},profiles:[{actor:'나즈나',register:'formal',temperament:'reserved'}]};
           const dialogue=generate(short);
           const repeated=generate({...base,taskLabels:Object.fromEntries(goals.map(g=>[g.fact,'업무']))});
           const missing=generate({...short,taskLabels:{}});
           const tests=[
+          ['live corpus trace',()=>assert.ok(live.trace.length>0&&live.trace.every(t=>Array.isArray(t.corpusEvidence)))],
+          ['live output',()=>assert.ok(live.text.length>0)],
           ['real canon',()=>assert.equal(r.report.canonSha256,canon.expectedSha256)],
           ['tamper blocked',()=>assert.throws(()=>generate({...base,canon:{...canon,source:source+'x'}}),/CANON_HASH_MISMATCH/)],
           ['world evidence',()=>assert.equal(r.report.canonEvidence,2)],
@@ -67,3 +74,4 @@ jobs:
           path: |
             integrated-draft-report.json
             integrated-draft-candidate.md
+            live-corpus-candidate.md
