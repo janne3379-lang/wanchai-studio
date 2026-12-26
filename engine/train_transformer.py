@@ -18,6 +18,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--corpus',required=True)
     p.add_argument('--steps',type=int,default=500)
+    p.add_argument('--resume')
     p.add_argument('--output',default='transformer.pt')
     a=p.parse_args()
     torch.manual_seed(42);random.seed(42);torch.set_num_threads(4)
@@ -43,9 +44,17 @@ def main():
         model.eval()
         with torch.no_grad():v=sum(loss(va).item() for _ in range(12))/12
         model.train();return v
+    previous_steps=0
+    if a.resume:
+        checkpoint=torch.load(a.resume,map_location='cpu',weights_only=True)
+        if checkpoint['vocab']!=vocab or checkpoint['context']!=128:raise ValueError('Checkpoint vocabulary mismatch')
+        model.load_state_dict(checkpoint['weights'])
+        if 'optimizer' in checkpoint:opt.load_state_dict(checkpoint['optimizer'])
+        previous_steps=checkpoint.get('steps',500)
     before=evaluate()
     for step in range(a.steps):
         opt.zero_grad();l=loss(tr);l.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),1);opt.step()
+        if (step+1)%100==0:print('TRAIN_PROGRESS '+json.dumps({'step':step+1,'total':a.steps,'loss':l.item()}),flush=True)
     after=evaluate();model.eval()
     x=encode('나즈나는').unsqueeze(0)
     with torch.no_grad():
@@ -53,6 +62,6 @@ def main():
             logits=model(x[:,-128:])[:,-1,:];logits[:,0]=-float('inf')
             x=torch.cat([x,torch.multinomial(torch.softmax(logits/0.8,dim=-1),1)],dim=1)
     sample=''.join(vocab[i] for i in x[0].tolist())
-    torch.save({'weights':model.state_dict(),'vocab':vocab,'context':128},a.output)
-    print('TRANSFORMER_REPORT '+json.dumps({'documents':len(docs),'training_chars':len(train),'heldout_chars':len(val),'parameters':sum(p.numel() for p in model.parameters()),'steps':a.steps,'validation_before':before,'validation_after':after,'sample':sample,'semantic':'UNVERIFIED'},ensure_ascii=False))
+    torch.save({'weights':model.state_dict(),'vocab':vocab,'context':128,'optimizer':opt.state_dict(),'steps':previous_steps+a.steps},a.output)
+    print('TRANSFORMER_REPORT '+json.dumps({'documents':len(docs),'training_chars':len(train),'heldout_chars':len(val),'parameters':sum(p.numel() for p in model.parameters()),'steps':a.steps,'cumulative_steps':previous_steps+a.steps,'validation_before':before,'validation_after':after,'sample':sample,'semantic':'UNVERIFIED'},ensure_ascii=False))
 if __name__=='__main__':main()
