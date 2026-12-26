@@ -25,5 +25,5 @@ export function learnScenePatterns(index,{actors=[],query='',exclude=[]}={}){
 export function proposeSceneExpressions(patterns,{actor,target,action,history=[]}){
  if(!actor||!target||!action)return [];
  const seen=new Set(history);
- return patterns.filter(p=>p.tail.includes(target)&&p.tail.includes(action)).map(p=>({text:actor+particle(actor,p.kind)+' '+p.tail,documentId:p.documentId,status:'UNVERIFIED_PATTERN_ADAPTATION'})).filter(p=>{if(seen.has(p.text))return false;seen.add(p.text);return true;});
+ return patterns.filter(p=>p.tail.includes(target)&&p.tail.includes(action)).map(p=>({text:particle(actor,p.kind)+' '+p.tail,documentId:p.documentId,status:'UNVERIFIED_PATTERN_ADAPTATION'})).filter(p=>{if(seen.has(p.text))return false;seen.add(p.text);return true;});
 }
