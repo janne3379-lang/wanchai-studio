@@ -1,0 +1,28 @@
+name: Story corpus context
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {buildStoryCorpus,retrieveEventContext} from './engine/story-corpus-context.mjs';
+          const index=buildStoryCorpus([
+            {id:'SC1_R1',text:'하치만 식당 이동 준비를 마치고 동료와 함께 밖으로 나갔다.'},
+            {id:'SC2_R1',text:'나즈나 식당 이동 준비를 마치고 동료와 함께 밖으로 나갔다.'},
+            {id:'SC3_R1',text:'하치만 경찰서 이동 준비를 마치고 동료와 함께 밖으로 나갔다.'}
+          ]);
+          const event={actor:'하치만',type:'move',target:'식당'};
+          const result=retrieveEventContext(index,event);
+          assert.equal(result.length,1);console.log('PASS actor and target');
+          assert.equal(result[0].documentId,'SC1_R1');console.log('PASS provenance');
+          assert.equal(result[0].role,'STYLE_REFERENCE_ONLY');console.log('PASS reference isolation');
+          assert.equal(retrieveEventContext(index,event,{exclude:['SC1_R1']}).length,0);console.log('PASS exclusion');
+          assert.equal(retrieveEventContext(index,{...event,type:'unknown'}).length,0);console.log('PASS unsupported event');
+          console.log('STORY_CORPUS_PASS 5/5');
+          JS
