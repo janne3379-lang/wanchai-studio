@@ -1,0 +1,26 @@
+name: Narrative realization integration
+# Complex clause correction curriculum
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/engine-narrative-polish.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with:
+          name: independent-transformer
+          run-id: 51935540768
+          github-token: ${{ github.token }}
+          path: checkpoint
+      - run: node engine/narrative-polish.mjs checkpoint/transformer.pt
