@@ -1,0 +1,42 @@
+name: Corpus generation experiment
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {trainCorpus,sampleCorpus,measureNovelty} from './engine/corpus-language.mjs';
+          const source=readFileSync('canon/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md','utf8');
+          const lines=source.split('\n').filter(s=>s.trim());
+          const split=Math.floor(lines.length*.8);
+          const training=lines.slice(0,split).join('\n');
+          const heldout=lines.slice(split).join('\n');
+          const model=trainCorpus([training],{order:5});
+          let seed=12345;const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+          const candidate=sampleCorpus(model,{seed:'나즈나는 ',limit:1000,random});
+          assert.equal([...candidate].length,1000);
+          assert.ok(model.tables[0].size);
+          const report={trainingCP:[...training].length,heldoutCP:[...heldout].length,generatedCP:[...candidate].length,sourceOverlap:measureNovelty(candidate,training),heldoutOverlap:measureNovelty(candidate,heldout),semantic:'UNVERIFIED',creativeAcceptance:'NOT_DEMONSTRATED'};
+          console.log('CORPUS_REPORT '+JSON.stringify(report));
+          writeFileSync('corpus-candidate.txt',candidate);
+          writeFileSync('corpus-report.json',JSON.stringify(report,null,2));
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: corpus-experiment
+          path: |
+            corpus-candidate.txt
+            corpus-report.json
