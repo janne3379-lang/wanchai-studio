@@ -1,0 +1,30 @@
+name: Independent transformer training
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'engine/train_transformer.py'
+      - '.github/workflows/engine-transformer.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python engine/train_transformer.py --corpus canon/releases --steps 500 --output transformer.pt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: independent-transformer
+          path: transformer.pt
