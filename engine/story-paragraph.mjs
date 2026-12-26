@@ -10,16 +10,17 @@ export function realizeStoryParagraph(scene,{taskLabels={},factLabels={},history
  };
  for(const p of scene.paragraphs){
   const b=p.beat,a=particle(b.actor,'topic'),target=b.target;
+  const movement=scene.paragraphs.map(x=>x.beat).find(x=>x.kind==='movement'&&x.actor===b.actor&&x.to===target&&x.from!==x.to);
   if(b.kind==='action'){
-   if(b.action==='move')emit(b,[a+' '+particle(target,'direction')+' 향했다.',a+' '+target+' 쪽으로 이동했다.']);
+   if(b.action==='move')emit(b,movement?[a+' '+movement.from+'에서 나와 '+particle(target,'direction')+' 향했다.',a+' '+movement.from+'에서 '+target+' 쪽으로 이동했다.']:[a+' '+particle(target,'direction')+' 향했다.',a+' '+target+' 쪽으로 이동했다.']);
    else if(b.action==='meet')emit(b,[a+' '+particle(target,'with')+' 만났다.',a+' '+particle(target,'object')+' 마주했다.']);
    else if(b.action==='rest')emit(b,[a+' 잠시 쉬었다.',a+' 잠깐 휴식을 취했다.']);
    else if(b.action==='task'&&label(taskLabels,target)){const t=particle(label(taskLabels,target),'object');emit(b,[a+' '+t+' 처리했다.',a+' '+t+' 수행했다.']);}
    else omitted.push({beatId:b.id,reason:'UNSUPPORTED_ACTION'});
   }else if(b.kind==='movement'&&b.from!==b.to){
-   emit(b,[b.actor+'의 이동 경로는 '+b.from+'에서 '+b.to+'까지였다.',particle(b.actor,'topic')+' '+b.from+'에서 출발했다.']);
+   if(!scene.paragraphs.some(x=>x.beat.kind==='action'&&x.beat.action==='move'&&x.beat.actor===b.actor&&x.beat.target===b.to))emit(b,[particle(b.actor,'topic')+' '+b.from+'에서 '+particle(b.to,'direction')+' 이동했다.']);
   }else if(b.kind==='emotion'&&b.from!==b.to){
-   emit(b,[a+' 감정의 변화를 느꼈다. '+b.from+'에서 '+b.to+' 상태로 바뀌었다.',b.actor+'의 감정은 '+b.from+'에서 '+b.to+' 상태로 바뀌었다.']);
+   emit(b,[b.actor+'의 감정은 '+b.from+'에서 '+b.to+' 상태로 바뀌었다.',a+' '+b.from+' 상태에서 '+b.to+' 상태로 바뀌었다.']);
   }else if(b.kind==='precondition'&&label(factLabels,b.fact)){
    emit(b,[label(factLabels,b.fact)+' 상태가 이미 확인되어 있었다.']);
   }else if(b.kind==='fact_added'&&label(factLabels,b.fact)){
