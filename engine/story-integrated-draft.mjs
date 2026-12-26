@@ -8,10 +8,11 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
  const verified=buildCanonState(canon);
  const arc=searchStoryArc(verified.state,planning);
  let state=verified.state;
- const paragraphs=[],history=[],omitted=[],trace=[];
+ const paragraphs=[],history=[],omitted=[],trace=[],dialogueHistory=[];
  for(const event of arc.events){
   const result=deriveBeats(state,event);
-  const reactions=deriveReactions(result.beats,profiles);
+  const reactions=deriveReactions(result.beats,profiles,{history:dialogueHistory});
+  dialogueHistory.push(...reactions.filter(r=>r.dialogue));
   const scene={paragraphs:result.beats.map(beat=>({beat,reactions:reactions.filter(r=>r.beatId===beat.id)}))};
   const p=realizeStoryParagraph(scene,{taskLabels,factLabels,history});
   history.push(...p.sentences.map(s=>s.text));
