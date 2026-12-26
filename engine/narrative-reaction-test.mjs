@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {createStoryState} from './story-state.mjs';
+import {realizeCausalArc} from './narrative-causal.mjs';
+const initial=createStoryState({actors:[{id:'나즈나',place:'완차이서',energy:100,emotion:'평온'},{id:'사쿠',place:'완차이서',energy:100,emotion:'평온'}],places:['완차이서']});
+const events=[{id:'meet',actor:'나즈나',type:'meet',target:'사쿠',cost:1,add:['met']},{id:'task',actor:'나즈나',type:'task',target:'bag',requires:['met'],add:['done'],causes:['meet'],cost:1}];
+const profiles=[{actor:'사쿠',register:'casual',temperament:'reserved',relationships:[{actor:'나즈나',kind:'superior'}]},{actor:'나즈나',register:'casual',temperament:'reserved'}];
+const options={profiles,taskLabels:{bag:'가방'},taskActions:{bag:'정리'}};
+const out=realizeCausalArc(initial,events,options);
+const p=out.paragraphs[0],r=p.reactions[0],line=p.sentences.find(s=>s.text.includes('“'));
+const casual=realizeCausalArc(initial,events,{...options,profiles:[{...profiles[0],relationships:[{actor:'나즈나',kind:'peer'}]}]});
+const checks={reaction:r?.actor==='사쿠',speaker:line?.text.startsWith('사쿠는 '),formal:r?.register==='formal'&&r.dialogue==='안녕하세요.',casual:casual.paragraphs[0].reactions[0]?.dialogue==='안녕.',trace:line?.sourceBeatIds.includes(r.beatId)&&p.beats.some(b=>b.id===r.beatId&&b.actor===r.actor),noInventedEmotion:out.paragraphs.every(p=>p.beats.every(b=>b.kind!=='emotion')),noUnsupportedTaskDialogue:out.paragraphs[1].reactions.length===0,goal:out.state.facts.includes('done'),unknownProfile:realizeCausalArc(initial,events).paragraphs[0].reactions.length===0};
+console.log('REACTION_INTEGRATION_REPORT '+JSON.stringify({checks,text:out.paragraphs.map(p=>p.text).join(' '),semantic:'UNVERIFIED'}));
+assert.ok(Object.values(checks).every(Boolean));
