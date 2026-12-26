@@ -1,0 +1,33 @@
+name: R7-1 canon access
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {buildCanonState} from './engine/canon-story-state.mjs';
+          const source=readFileSync('canon/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md','utf8');
+          const expectedSha256='b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3';
+          assert.equal(createHash('sha256').update(source).digest('hex'),expectedSha256);
+          console.log('CANON_ACCESS_PASS SHA256 verified');
+          const quote='1987년 8월 31일 월요일 늦은 오후. 영국령 홍콩, 왕립홍콩경찰 완차이서.';
+          const actorQuote=source.split('\n').find(s=>s.includes('나즈나'));
+          assert.ok(actorQuote);
+          const r=buildCanonState({source,expectedSha256,actors:[{id:'나즈나',place:'완차이서',energy:80,emotion:'미확인',quote:actorQuote}],places:[{id:'완차이서',quote}],facts:[],goals:[]});
+          assert.equal(r.officialAdmission,false);
+          console.log('CANON_STATE_PASS '+JSON.stringify({actors:r.state.actors.length,places:r.state.places.length,evidence:r.evidence.length,semantic:r.semantic,officialAdmission:r.officialAdmission}));
+          JS
