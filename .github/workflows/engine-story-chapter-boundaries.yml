@@ -28,7 +28,7 @@ jobs:
           ['no duplicates',()=>assert.equal(new Set(r.parts.flat().map(s=>s.event.id)).size,12)],
           ['causal boundary',()=>assert.deepEqual(r.boundaries,[5])],
           ['actor transition',()=>assert.deepEqual(partition(scenes.map(s=>({...s,event:{...s.event,causes:[]}})),{count:2}).boundaries,[5])],
-          ['movement transition',()=>assert.ok(partition(move,{count:2}).score>partition(neutral,{count:2}).score||partition(move,{count:2}).boundaries[0]===6)],
+          ['movement transition',()=>{const m=partition(move,{count:2});assert.deepEqual(m.boundaries,[5]);assert.ok(m.score>partition(neutral,{count:2}).score);}],
           ['balance',()=>assert.deepEqual(partition(neutral,{count:2}).parts.map(p=>p.length),[6,6])],
           ['nonempty',()=>assert.ok(partition(scenes,{count:11}).parts.every(p=>p.length))],
           ['insufficient scenes',()=>assert.equal(partition(scenes.slice(0,2),{count:3}).status,'INSUFFICIENT_SCENES')],
