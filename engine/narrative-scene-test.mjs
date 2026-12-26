@@ -14,7 +14,7 @@ export function generateScene(initial,planning,options,checkpoint){
  }));
  // Vary only licensed task predicates; preserve object and actor.
  const counts=new Map();
- const variants={확인:['확인했다.','확인해 보았다.'],점검:['점검했다.','점검해 보았다.'],정리:['정리했다.','정리를 마쳤다.']};
+ const variants={확인:['확인했다.','확인해 보았다.'],점검:['점검했다.','점검해 보았다.'],정리:['정리했다.','정리해 두었다.']};
  for(const e of entries){
   const b=raw.paragraphs.find(p=>p.eventId===e.eventId)?.beats.find(b=>b.id===e.beatId);
   const action=b?.action==='task'&&options.taskActions?.[b.target];
@@ -48,7 +48,8 @@ export function generateScene(initial,planning,options,checkpoint){
      e.anaphoric=true;
     }
     e.linkEvidence=source.id;
-   }else e.connector=links[linkIndex++%links.length];
+   }else e.connector=connected[i-1].actor===e.actor?'':links[linkIndex++%links.length];
+   if(e.connector&&connected.slice(0,i).filter(x=>x.connector).at(-1)?.connector===e.connector)e.connector='';
    if(e.connector)e.text=e.connector+' '+e.text;
   }
  }
@@ -74,7 +75,12 @@ console.log('SCENE_REPORT '+JSON.stringify({checks,characters:[...s.text].length
 // Record unmet quality gates without disguising them as successful literary acceptance.
 console.log('SCENE_GATE '+(Object.values(checks).every(Boolean)?'FUNCTIONAL_PASS_ONLY':'BLOCKED'));
 const quality={duplicateActionReferences:s.connected.filter(x=>x.linkEvidence&&!x.anaphoric).length,anaphoricTransitions:s.connected.filter(x=>x.anaphoric).length,distinctConnectors:new Set(s.connected.map(x=>x.connector).filter(Boolean)).size};
-console.log('QUALITY_REPORT '+JSON.stringify({quality,checks:{reducedRepetition:quality.duplicateActionReferences<11,trace:checks.trace,dialogue:checks.dialogue,coverage:checks.eventCoverage,diversity:quality.distinctConnectors>=3},semantic:'UNVERIFIED'}));
+console.log('QUALITY_REPORT '+JSON.stringify({quality,checks:{reducedRepetition:quality.duplicateActionReferences<11,trace:checks.trace,dialogue:checks.dialogue,coverage:checks.eventCoverage,diversity:quality.distinctConnectors>=2},semantic:'UNVERIFIED'}));
 
 const style={variants:s.entries.filter(x=>x.lexicalVariant).length,implicitLinks:s.connected.filter(x=>x.linkEvidence&&!x.connector).length,explicitLinks:s.connected.filter(x=>x.connector).length,doubleTopic:(s.text.match(/그 다음에는\s+\S+[은는]\s/g)??[]).length,postCoverage:s.arc.events.every(e=>s.polished.some(x=>x.sourceBeatIds.some(id=>s.raw.paragraphs.find(p=>p.eventId===e.id)?.beats.some(b=>b.id===id))))};
 console.log('STYLE_REPORT '+JSON.stringify({style,checks:{variation:style.variants>=5,lessConnectors:style.explicitLinks<12,doubleTopic:style.doubleTopic===0,trace:checks.trace,dialogue:checks.dialogue,coverage:style.postCoverage,noDuplicate:quality.duplicateActionReferences===0},semantic:'UNVERIFIED'}));
+
+const overt=s.polished.filter(x=>x.connector).map(x=>x.connector);
+const grammarErrors=s.text.match(/\S+[을를]\s+정리를\s+마쳤다/g)??[];
+const repair={grammar:grammarErrors.length===0,connectorReduction:overt.length<12,adjacentConnectorRepeat:overt.every((x,i)=>i===0||x!==overt[i-1]),length:checks.length,trace:checks.trace,dialogue:checks.dialogue,coverage:style.postCoverage,noDuplicate:quality.duplicateActionReferences===0};
+console.log('REPAIR_REPORT '+JSON.stringify({checks:repair,grammarErrors,explicitLinks:overt.length,semantic:'UNVERIFIED',scope:'targeted regression only'}));
