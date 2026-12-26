@@ -1,0 +1,44 @@
+name: R7-2 story arc search
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createStoryState} from './engine/story-state.mjs';
+          import {searchStoryArc as search} from './engine/story-arc-search.mjs';
+          const actor=(id,place='A')=>({id,place,energy:100,emotion:'평온'});
+          const make=(goals,actors=[actor('a')],places=['A','B','C'])=>createStoryState({actors,places,goals});
+          const g=(actor,fact)=>({actor,fact});
+          const task=(actor,fact,place='A',requires=[])=>({actor,fact,place,requires,cost:0});
+          const s=make([g('a','first'),g('b','second')],[actor('a'),actor('b')]);
+          const tasks=[task('a','first'),task('b','second','A',['first'])];
+          const r=search(s,{tasks});
+          const trap=make([g('a','done')]);
+          const alt=search(trap,{links:[{from:'A',to:'B'},{from:'A',to:'C'}],tasks:[task('a','done','C')]});
+          const goals=Array.from({length:60},(_,i)=>g('a','f'+i));
+          const big=search(make(goals),{tasks:goals.map((x,i)=>task('a',x.fact,'A',i?['f'+(i-1)]:[])),maxEvents:80});
+          const tests=[
+          ['single goal',()=>assert.equal(search(make([g('a','x')]),{tasks:[task('a','x')]}).status,'GOALS_REACHED')],
+          ['multiple goals',()=>assert.equal(r.pending.length,0)],
+          ['multiple actors',()=>assert.equal(new Set(r.events.filter(e=>e.type==='task').map(e=>e.actor)).size,2)],
+          ['prerequisite',()=>assert.ok(r.events.findIndex(e=>e.target==='first')<r.events.findIndex(e=>e.target==='second'))],
+          ['causal link',()=>assert.ok(r.events.find(e=>e.target==='second').causes.includes(r.events.find(e=>e.target==='first').id))],
+          ['deadlock',()=>assert.equal(search(trap).status,'BLOCKED_NO_PLAN')],
+          ['backtracking',()=>{assert.equal(alt.status,'GOALS_REACHED');assert.ok(alt.explored>alt.events.length+1);assert.equal(alt.events[0].target,'C');}],
+          ['no repeated event',()=>assert.equal(new Set(big.events.map(e=>JSON.stringify([e.actor,e.type,e.target]))).size,big.events.length)],
+          ['duplicate state pruning',()=>{const q=search(make([g('a','missing'),g('a','x'),g('a','y')]),{tasks:[task('a','x'),task('a','y')],maxStates:20});assert.equal(q.explored,4);}],
+          ['state limit',()=>assert.equal(search(s,{tasks,maxStates:1}).status,'LIMIT_REACHED')],
+          ['event limit',()=>assert.equal(search(s,{tasks,maxEvents:1}).status,'LIMIT_REACHED')],
+          ['immutability',()=>assert.equal(s.history.length,0)],
+          ['large chain',()=>{assert.equal(big.status,'GOALS_REACHED');assert.equal(big.events.length,60);}],
+          ['admission blocked',()=>assert.equal(big.officialAdmission,false)]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R7_2_PASS '+n+'/'+tests.length);
+          console.log('ARC_REPORT '+JSON.stringify({events:big.events.length,explored:big.explored,status:big.status,semantic:big.semantic,officialAdmission:big.officialAdmission}));
+          assert.equal(n,tests.length);
+          JS
