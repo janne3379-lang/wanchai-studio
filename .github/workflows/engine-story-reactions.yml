@@ -1,0 +1,33 @@
+name: R5 story reactions
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {deriveReactions as derive} from './engine/story-reactions.mjs';
+          const b={id:'b',actor:'a',kind:'reaction_opportunity',toward:'c',observedEmotion:'평온'};
+          const p={actor:'a',register:'casual',temperament:'reserved',relationships:[{actor:'c',kind:'peer'}]};
+          const run=(beat=b,profile=p)=>derive([beat],[profile])[0];
+          const tests=[
+          ['formal',()=>assert.equal(run(b,{...p,register:'formal'}).dialogue,'안녕하세요.')],
+          ['casual',()=>assert.equal(run().dialogue,'안녕.')],
+          ['superior',()=>assert.equal(run(b,{...p,relationships:[{actor:'c',kind:'superior'}]}).register,'formal')],
+          ['unknown relation',()=>assert.equal(run(b,{...p,relationships:[]}).register,'formal')],
+          ['temperament',()=>assert.notEqual(run().dialogue,run(b,{...p,temperament:'expressive'}).dialogue)],
+          ['greeting',()=>assert.equal(run().intent,'greet')],
+          ['task response',()=>assert.equal(run({...b,kind:'action',action:'task'}).intent,'acknowledge')],
+          ['emotion',()=>assert.equal(run({...b,kind:'emotion',to:'기쁨'}).emotion,'기쁨')],
+          ['unknown actor',()=>assert.deepEqual(derive([b],[]),[])],
+          ['invalid profile',()=>assert.throws(()=>run(b,{...p,register:'invalid'}),/INVALID_PROFILE/)],
+          ['irrelevant event',()=>assert.equal(run({...b,kind:'movement'}),undefined)],
+          ['immutability',()=>{const before=structuredClone([b,p]);run();assert.deepEqual([b,p],before);}],
+          ['proposed',()=>assert.equal(run().status,'PROPOSED')],
+          ['semantic status',()=>assert.equal(run().semantic,'UNVERIFIED')]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R5_PASS '+n+'/'+tests.length);assert.equal(n,tests.length);
+          JS
