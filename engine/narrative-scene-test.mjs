@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {particle} from './korean-realizer.mjs';
 import {createStoryState} from './story-state.mjs';
 import {searchStoryArc} from './story-arc-search.mjs';
 import {realizeCausalArc} from './narrative-causal.mjs';
@@ -12,6 +13,23 @@ export function generateScene(initial,planning,options,checkpoint){
   return {...s,actor:b.actor,kind:b.kind,eventId:p.eventId,dialogue:s.text.includes('“'),boundary:b.kind!=='action'};
  }));
  const connected=connectNarrative(entries);
+ // Preserve verified prerequisite links at sentence boundaries, without asserting motives.
+ const byEvent=new Map(raw.paragraphs.map(p=>[p.eventId,p]));
+ const links=['그 뒤','이어서','다음으로'];
+ let linkIndex=0;
+ for(let i=0;i<connected.length;i++){
+  const e=connected[i],p=byEvent.get(e.eventId);
+  if(i>0&&e.eventId!==connected[i-1].eventId&&p.relation==='PREREQUISITE_SEQUENCE'&&!e.dialogue){
+   e.connector=links[linkIndex++%links.length];
+   e.text=e.connector+' '+e.text;
+  }
+ }
+ // Realize location from the actual initial state, not invented sensory details.
+ const first=connected[0],a=initial.actors.find(a=>a.id===first.actor);
+ if(a&&first.text.startsWith(particle(a.id,'topic')+' ')){
+  first.text=first.text.replace(particle(a.id,'topic')+' ',particle(a.id,'topic')+' '+a.place+'에서 ');
+  first.locationEvidence={actor:a.id,place:a.place};
+ }
  const polished=polishParagraphs([{sentences:connected}],checkpoint)[0].sentences;
  const text=polished.map(s=>s.text).join(' ');
  return {arc,raw,entries,connected,polished,text};
@@ -23,7 +41,7 @@ const initial=createStoryState({actors:[actor,other].map(id=>({id,place,energy:1
 const options={profiles:[actor,other].map(id=>({actor:id,register:'casual',temperament:'reserved',relationships:[{actor:id===actor?other:actor,kind:'peer'}]})),taskLabels:Object.fromEntries(tasks.map((t,i)=>[t.fact,labels[i]])),taskActions:Object.fromEntries(tasks.map((t,i)=>[t.fact,i===23?'완료':['확인','정리','점검'][i%3]]))};
 const s=generateScene(initial,{tasks,maxEvents:40},options,process.argv[2]);
 const ids=x=>x.flatMap(e=>e.sourceBeatIds);
-const checks={length:[...s.text].length>=500,goal:s.arc.status==='GOALS_REACHED',trace:JSON.stringify(ids(s.entries))===JSON.stringify(ids(s.polished)),eventCoverage:s.arc.events.every(e=>s.entries.some(x=>x.eventId===e.id)),unique:new Set(s.polished.map(x=>x.text)).size===s.polished.length,dialogue:s.entries.filter(x=>x.dialogue).length>0&&s.entries.filter(x=>x.dialogue).every(x=>s.polished.some(y=>y.text===x.text&&y.actor===x.actor)),preservation:s.connected.filter((x,i)=>x.text===s.polished[i].text).length/Math.max(1,s.connected.length)>=.95,composition:s.connected.length<s.entries.length};
-console.log('SCENE_REPORT '+JSON.stringify({checks,characters:[...s.text].length,events:s.arc.events.length,inputSentences:s.entries.length,outputSentences:s.polished.length,text:s.text,semantic:'UNVERIFIED',fixture:'synthetic predefined tasks'}));
+const checks={length:[...s.text].length>=500,goal:s.arc.status==='GOALS_REACHED',trace:JSON.stringify(ids(s.entries))===JSON.stringify(ids(s.polished)),eventCoverage:s.arc.events.every(e=>s.entries.some(x=>x.eventId===e.id)),unique:new Set(s.polished.map(x=>x.text)).size===s.polished.length,dialogue:s.entries.filter(x=>x.dialogue).length>0&&s.entries.filter(x=>x.dialogue).every(x=>s.polished.some(y=>y.text===x.text&&y.actor===x.actor)),preservation:s.connected.filter((x,i)=>x.text===s.polished[i].text).length/Math.max(1,s.connected.length)>=.95,composition:s.connected.length<s.entries.length,eventCount:s.arc.events.length===25,linked:s.connected.filter(x=>x.connector).length>0&&s.connected.every((x,i)=>!x.connector||s.polished[i].text.startsWith(x.connector+' ')),location:s.polished[0].text.includes(place+'에서')};
+console.log('SCENE_REPORT '+JSON.stringify({checks,characters:[...s.text].length,events:s.arc.events.length,connectors:s.connected.filter(x=>x.connector).length,inputSentences:s.entries.length,outputSentences:s.polished.length,text:s.text,semantic:'UNVERIFIED',fixture:'synthetic predefined tasks'}));
 // Record unmet quality gates without disguising them as successful literary acceptance.
 console.log('SCENE_GATE '+(Object.values(checks).every(Boolean)?'FUNCTIONAL_PASS_ONLY':'BLOCKED'));
