@@ -1,0 +1,33 @@
+name: R7-5 paragraph quality
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {realizeStoryParagraph as realize} from './engine/story-paragraph.mjs';
+          const action={id:'a',actor:'하치만',kind:'action',action:'move',target:'식당'};
+          const movement={id:'m',actor:'하치만',kind:'movement',from:'경찰서',to:'식당'};
+          const reaction={actor:'하치만',beatId:'a',dialogue:'알겠습니다.'};
+          const run=(beats,options={})=>realize({paragraphs:beats.map(beat=>({beat,reactions:beat.id==='a'?[reaction]:[]}))},options);
+          const r=run([action,movement]);
+          const other={id:'b',actor:'나즈나',kind:'reaction_opportunity'};
+          const changed=realize({paragraphs:[{beat:action,reactions:[]},{beat:other,reactions:[{actor:'나즈나',beatId:'b',dialogue:'네.'}]}]});
+          const tests=[
+          ['same speaker',()=>assert.ok(r.text.includes('“알겠습니다.”')&&!r.text.includes('하치만은 말했다'))],
+          ['changed speaker',()=>assert.match(changed.text,/나즈나는 말했다/)],
+          ['origin',()=>assert.match(r.text,/경찰서/)],
+          ['destination',()=>assert.match(r.text,/식당/)],
+          ['movement fidelity',()=>assert.match(r.text,/경찰서에서 식당까지/)],
+          ['no invented detail',()=>assert.ok(!run([action]).text.includes('경찰서'))],
+          ['duplicate protection',()=>{const q=run([action,movement],{history:r.sentences.map(s=>s.text)});assert.ok(q.sentences.every(s=>!r.sentences.some(t=>t.text===s.text)));}],
+          ['traceability',()=>assert.ok(r.sentences.every(s=>['a','m'].includes(s.beatId)))]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R7_5_1_PASS '+n+'/'+tests.length);
+          console.log('QUALITY_SAMPLE '+JSON.stringify(r));
+          assert.equal(n,tests.length);
+          JS
