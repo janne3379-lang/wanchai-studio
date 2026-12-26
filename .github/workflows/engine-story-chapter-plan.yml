@@ -1,0 +1,36 @@
+name: R6 chapter planning
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createStoryState} from './engine/story-state.mjs';
+          import {planChapters as plan} from './engine/story-chapter-plan.mjs';
+          const s=createStoryState({actors:[{id:'a',place:'A',energy:80,emotion:'평온'}],places:['A','B'],goals:[{actor:'a',fact:'done'}]});
+          const options={links:[{from:'A',to:'B'},{from:'B',to:'A'}],tasks:[{actor:'a',place:'B',fact:'done'}],profiles:[{actor:'a',register:'formal',temperament:'reserved'}],eventsPerChapter:1};
+          const r=plan(s,options),scenes=r.chapters.flatMap(c=>c.scenes);
+          const tests=[
+          ['integration',()=>assert.equal(scenes.length,2)],
+          ['candidate generation',()=>assert.equal(scenes[0].event.type,'move')],
+          ['evaluation selection',()=>assert.equal(scenes[1].evaluation.progress,1)],
+          ['chapter allocation',()=>assert.deepEqual(r.chapters.map(c=>c.number),[1,2])],
+          ['paragraph purpose',()=>assert.ok(scenes.every(c=>c.paragraphs.every(p=>p.purpose===p.beat.kind)))],
+          ['dialogue linkage',()=>assert.ok(scenes[1].paragraphs.some(p=>p.reactions.some(x=>x.beatId===p.beat.id&&x.dialogue)))],
+          ['state update',()=>assert.ok(r.state.facts.includes('done'))],
+          ['cross chapter state',()=>assert.equal(r.state.actors[0].place,'B')],
+          ['repeat rejection',()=>{const x=plan(s,{...options,tasks:[]});const keys=x.chapters.flatMap(c=>c.scenes.map(({event:e})=>JSON.stringify([e.actor,e.type,e.target])));assert.equal(keys.length,new Set(keys).size);assert.equal(x.status,'BLOCKED_NO_NOVEL_EVENT');}],
+          ['goal termination',()=>assert.equal(r.status,'GOALS_REACHED')],
+          ['no candidate',()=>assert.equal(plan(s).status,'BLOCKED_NO_NOVEL_EVENT')],
+          ['generation limit',()=>assert.equal(plan(s,{...options,chapterCount:1}).status,'LIMIT_REACHED')],
+          ['invalid limit',()=>assert.throws(()=>plan(s,{chapterCount:0}),/INVALID_PLAN_LIMIT/)],
+          ['immutability',()=>{const before=structuredClone(s);plan(s,options);assert.deepEqual(s,before);}],
+          ['semantic status',()=>assert.equal(r.semantic,'UNVERIFIED')],
+          ['official admission',()=>assert.equal(r.officialAdmission,false)]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R6_PASS '+n+'/'+tests.length);assert.equal(n,tests.length);
+          JS
