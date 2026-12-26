@@ -1,0 +1,33 @@
+name: R1 story state
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createStoryState,transition,pendingGoals} from './engine/story-state.mjs';
+          const input={actors:[{id:'나즈나',place:'완차이서',energy:80,emotion:'평온'}],places:['완차이서','식당'],goals:[{actor:'나즈나',fact:'도착'}],facts:['출발 가능']};
+          const s=createStoryState(input),snapshot=structuredClone(s);
+          const event={id:'e1',actor:'나즈나',requires:['출발 가능'],add:['도착'],remove:['출발 가능'],destination:'식당',cost:10,emotion:'기쁨'};
+          const tests=[
+            ['initialization',()=>assert.deepEqual(s.facts,['출발 가능'])],
+            ['duplicate actor',()=>assert.throws(()=>createStoryState({...input,actors:[input.actors[0],input.actors[0]]}),/INVALID_ACTOR/)],
+            ['unknown place',()=>assert.throws(()=>createStoryState({...input,actors:[{...input.actors[0],place:'미등록'}]}),/INVALID_ACTOR/)],
+            ['invalid goal',()=>assert.throws(()=>createStoryState({...input,goals:[{actor:'미등록',fact:'도착'}]}),/INVALID_GOAL/)],
+            ['preconditions',()=>assert.throws(()=>transition(s,{...event,requires:['미충족']}),/UNMET_PRECONDITION/)],
+            ['movement',()=>assert.equal(transition(s,event).actors[0].place,'식당')],
+            ['energy and emotion',()=>{const a=transition(s,event).actors[0];assert.equal(a.energy,70);assert.equal(a.emotion,'기쁨');}],
+            ['goal update',()=>{assert.equal(pendingGoals(s).length,1);assert.equal(pendingGoals(transition(s,event)).length,0);}],
+            ['duplicate event',()=>assert.throws(()=>transition(transition(s,event),event),/INVALID_EVENT/)],
+            ['immutability and history',()=>{const n=transition(s,event);assert.deepEqual(s,snapshot);assert.deepEqual(n.history,[event]);assert.deepEqual(n.facts,['도착']);}]
+          ];
+          let passed=0;
+          for(const [name,test] of tests){try{test();passed++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R1_PASS '+passed+'/'+tests.length);
+          assert.equal(passed,tests.length);
+          JS
