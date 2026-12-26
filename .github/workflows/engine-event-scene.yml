@@ -1,0 +1,24 @@
+name: Event scene integration
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {expandEventScene as expand} from './engine/event-scene.mjs';
+          const scene={cast:['A','B'],eventPlan:{initial:['start'],goal:['done'],rules:[{id:'a',actor:'A',requires:['start'],add:['ready'],remove:[],clause:{subject:'A',object:'서류',verb:'읽다'}},{id:'b',actor:'B',requires:['ready'],add:['done'],remove:[],clause:{subject:'B',object:'서류',verb:'받다'}}]}};
+          const r=expand(scene);
+          assert.equal(r.beats.length,2);
+          assert.deepEqual(r.beats.map(b=>b.order),[0,1]);
+          assert.deepEqual(r.beats[1].causes,['event-1']);
+          assert.deepEqual(r.beats.map(b=>b.actor),['A','B']);
+          assert.ok(r.beats.every(b=>b.kind==='PROPOSED'));
+          assert.throws(()=>expand({...scene,cast:['A']}));
+          assert.throws(()=>expand({...scene,beats:[{}]}));
+          assert.throws(()=>expand({...scene,eventPlan:{...scene.eventPlan,goal:['impossible']}}));
+          const legacy={beats:[]};assert.equal(expand(legacy),legacy);
+          assert.equal(scene.beats,undefined);
+          JS
