@@ -1,5 +1,5 @@
 name: Narrative realization integration
-# Scene retest: fixed event count, grounded transitions and location
+# Scene retest: explicit cross-character prerequisite transitions
 on:
   workflow_dispatch:
   push:
