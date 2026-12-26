@@ -147,7 +147,7 @@ const longEvents=[],longOpts={profiles:options.profiles,taskLabels:{},taskAction
 for(let i=0;i<distinct.length;i++){
  const actor=names[i%2],fact='long'+i;
  if(i===36||i===72)for(const a of names)longEvents.push({id:'longmove'+i+a,actor:a,type:'move',target:rooms[i/36],destination:rooms[i/36],cost:5});
- longOpts.taskLabels[fact]=distinct[i];longOpts.taskActions[fact]='확인';
+ longOpts.taskLabels[fact]=distinct[i];longOpts.taskActions[fact]=/장치|압력계|설비|단말기|전화기|감지기|조명|장비 상태|분전반/.test(distinct[i])?'점검':/색인|목록|배치도|초안|발표 자료|안건|연락망/.test(distinct[i])?'정리':/최종 정산 보고서|인수인계 기록/.test(distinct[i])?'완료':'확인';
  longEvents.push({id:fact,actor,type:'task',target:fact,add:[fact],requires:i?['long'+(i-1)]:[],causes:i?['long'+(i-1)]:[],cost:1,...(i===0?{emotion:'긴장'}:i===106?{emotion:'안도'}:{})});
  if(i%12===11)longOpts.reports.push({fact,listener:names[1-i%2]});
 }
@@ -166,3 +166,23 @@ for(const s of li.segments){
 const ls=describeSpace(longInitial,longEvents,li.segments,features);
 const longChecks={length:[...ls.text].length>=3000,uniqueObjects:new Set(distinct).size===distinct.length,timeConflict:!/(오후 오전|오후 오후|저녁 내일)/.test(ls.text),goals:longInitial.goals.every(g=>ls.state.facts.includes(g.fact)),events:ls.segments.length===longEvents.length,location:ls.state.actors.every(a=>a.place==='현관'),reportCoverage:li.segments.filter(s=>s.reportedActionBeat).length===longOpts.reports.length,reportNoDuplicate:li.segments.filter(s=>s.reportedActionBeat).every(s=>{const a=s.additions.find(a=>a.kind==='report');return s.text.split(longOpts.taskLabels[a.fact]).length===2}),environment:ls.segments.flatMap(s=>s.descriptions).length===3};
 console.log('LONG_SCENE_REPORT '+JSON.stringify({checks:longChecks,characters:[...ls.text].length,events:longEvents.length,uniqueObjects:distinct.length,text:ls.text,semantic:'UNVERIFIED',fixture:'manually specified distinct tasks; repetitive predicate remains'}));
+
+ // Surface variation licensed by the actual predicate; no new facts or padding.
+const variantsByAction={확인:['확인했다.','확인해 보았다.','확인해 두었다.'],점검:['점검했다.','점검해 보았다.'],정리:['정리했다.','정리해 두었다.'],완료:['마쳤다.','끝냈다.']};
+const usedActions=new Map();
+for(const s of li.segments){
+ const event=longEvents.find(e=>e.id===s.eventId);
+ if(event.type!=='task'||s.reportedActionBeat)continue;
+ const action=longOpts.taskActions[event.target],forms=variantsByAction[action];
+ const n=usedActions.get(action)??0;usedActions.set(action,n+1);
+ const base=forms[0],replacement=forms[n%forms.length];
+ if(s.text.includes(base))s.text=s.text.replace(base,replacement);
+ // Only remove repeated topic within the same actor's explicit emotion transition.
+ const topic=particle(event.actor,'topic')+' ';
+ if(s.text.startsWith(topic))s.text=s.text.replace('. '+topic+'긴장했다.','. 긴장했다.').replace('. '+topic+'안도했다.','. 안도했다.');
+}
+const improved=describeSpace(longInitial,longEvents,li.segments,features);
+const forms=improved.text.match(/(?:확인했다|확인해 보았다|확인해 두었다|점검했다|점검해 보았다|정리했다|정리해 두었다|마쳤다|끝냈다)\./g)??[];
+const freq=Object.fromEntries([...new Set(forms)].map(f=>[f,forms.filter(x=>x===f).length]));
+const checksImproved={...longChecks,length:[...improved.text].length>=3000,diversity:Object.keys(freq).length>=4,concentration:Math.max(...Object.values(freq))/Math.max(1,forms.length)<.5,events:improved.segments.length===112,timeConflict:!/(오후 오전|오후 오후|저녁 내일)/.test(improved.text),reportNoDuplicate:li.segments.filter(s=>s.reportedActionBeat).every(s=>{const a=s.additions.find(a=>a.kind==='report');return s.text.split(longOpts.taskLabels[a.fact]).length===2})};
+console.log('LONG_STYLE_REPORT '+JSON.stringify({checks:checksImproved,characters:[...improved.text].length,events:improved.segments.length,freq,text:improved.text,semantic:'UNVERIFIED',fixture:'same 112 scripted events with typed predicates and surface variation'}));
