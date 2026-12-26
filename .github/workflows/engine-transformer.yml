@@ -1,4 +1,5 @@
 name: Independent transformer training
+# Context expansion trial: 256 characters
 on:
   workflow_dispatch:
   push:
