@@ -1,0 +1,33 @@
+name: R7-5 dialogue quality
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {deriveReactions as derive} from './engine/story-reactions.mjs';
+          const profile={actor:'하치만',register:'formal',temperament:'reserved'};
+          const beat=(id,actor='하치만')=>({id,actor,kind:'action',action:'task'});
+          const first=derive([beat('a')],[profile]);
+          const second=derive([beat('b')],[profile],{history:first});
+          const third=derive([beat('c')],[profile],{history:[...first,...second]});
+          const tests=[
+          ['actor history',()=>assert.equal(first[0].actor,'하치만')],
+          ['repeat prevention',()=>assert.notEqual(first[0].dialogue,second[0].dialogue)],
+          ['actor isolation',()=>assert.equal(derive([beat('d','나즈나')],[{...profile,actor:'나즈나'}],{history:first})[0].dialogue,first[0].dialogue)],
+          ['temperament',()=>assert.equal(derive([beat('a')],[{...profile,temperament:'expressive'}])[0].dialogue,'알겠습니다.')],
+          ['alternative',()=>assert.equal(second[0].dialogue,'알겠습니다.')],
+          ['exhaustion',()=>{assert.equal(third[0].dialogue,null);assert.equal(third[0].dialogueStatus,'EXHAUSTED');}],
+          ['register',()=>{const p={...profile,register:'casual',relationships:[{actor:'나즈나',kind:'peer'}]};assert.equal(derive([{id:'g',actor:'하치만',kind:'reaction_opportunity',toward:'나즈나'}],[p])[0].dialogue,'안녕.');assert.equal(first[0].register,'formal');}],
+          ['scene history',()=>assert.deepEqual(derive([beat('a'),beat('b'),beat('c')],[profile]).map(r=>r.dialogue),[first[0].dialogue,second[0].dialogue,null])],
+          ['irrelevant action',()=>assert.deepEqual(derive([{...beat('a'),action:'move'}],[profile]),[])],
+          ['history immutable',()=>assert.equal(first.length,1)]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R7_5_3_PASS '+n+'/'+tests.length);
+          console.log('DIALOGUE_SAMPLE '+JSON.stringify([...first,...second,...third]));
+          assert.equal(n,tests.length);
+          JS
