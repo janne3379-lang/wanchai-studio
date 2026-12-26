@@ -7,6 +7,7 @@ on:
       - '.github/workflows/engine-transformer.yml'
 permissions:
   contents: read
+  actions: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -23,7 +24,13 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python engine/train_transformer.py --corpus canon/releases --steps 500 --output transformer.pt
+      - uses: actions/download-artifact@v4
+        with:
+          name: independent-transformer
+          run-id: 51920560030
+          github-token: ${{ github.token }}
+          path: checkpoint
+      - run: python engine/train_transformer.py --corpus canon/releases --resume checkpoint/transformer.pt --steps 2500 --output transformer.pt
       - uses: actions/upload-artifact@v4
         with:
           name: independent-transformer
