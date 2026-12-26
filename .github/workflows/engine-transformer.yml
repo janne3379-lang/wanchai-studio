@@ -1,5 +1,5 @@
 name: Independent transformer training
-# Context expansion trial: 256 characters
+# Korean grammar contrastive curriculum
 on:
   workflow_dispatch:
   push:
@@ -27,10 +27,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: independent-transformer
-          run-id: 51921933280
+          run-id: 51927109732
           github-token: ${{ github.token }}
           path: checkpoint
-      - run: python engine/train_transformer.py --corpus canon/releases --resume checkpoint/transformer.pt --steps 10000 --output transformer.pt
+      - run: python engine/train_transformer.py --corpus canon/releases --resume checkpoint/transformer.pt --steps 5000 --output transformer.pt
       - uses: actions/upload-artifact@v4
         with:
           name: independent-transformer
