@@ -7,11 +7,11 @@ import {realizeStoryParagraph} from './story-paragraph.mjs';
 import {partitionStoryScenes} from './story-chapter-boundaries.mjs';
 import {inspectStoryClosure} from './story-closure.mjs';
 import {layoutManuscript} from './manuscript-layout.mjs';
-export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},factLabels={},layout}){
+export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout}){
  const verified=buildCanonState(canon);
  const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state);
  const initial=decomposition?{...verified.state,goals:[...verified.state.goals,...decomposition.goals]}:verified.state;
- if(decomposition){planning={...planning,tasks:decomposition.tasks};taskLabels={...decomposition.taskLabels,...taskLabels};}
+ if(decomposition){planning={...planning,tasks:decomposition.tasks};taskLabels={...decomposition.taskLabels,...taskLabels};taskActions={...decomposition.taskActions,...taskActions};}
  const arc=searchStoryArc(initial,planning);
  let state=initial;
  const paragraphs=[],history=[],omitted=[],trace=[],dialogueHistory=[],scenes=[];
@@ -20,7 +20,7 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
   const reactions=deriveReactions(result.beats,profiles,{history:dialogueHistory});
   dialogueHistory.push(...reactions.filter(r=>r.dialogue));
   const scene={paragraphs:result.beats.map(beat=>({beat,reactions:reactions.filter(r=>r.beatId===beat.id)}))};
-  const p=realizeStoryParagraph(scene,{taskLabels,factLabels,history});
+  const p=realizeStoryParagraph(scene,{taskLabels,taskActions,factLabels,history});
   history.push(...p.sentences.map(s=>s.text));
   omitted.push(...p.omitted.map(o=>({...o,eventId:event.id})));
   trace.push({eventId:event.id,sentences:p.sentences,causes:event.causes});
