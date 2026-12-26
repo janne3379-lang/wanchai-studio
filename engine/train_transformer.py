@@ -59,35 +59,54 @@ def main():
         if 'optimizer' in checkpoint and checkpoint['context']==ctx:opt.load_state_dict(checkpoint['optimizer'])
         previous_steps=checkpoint.get('steps',500)
     torch.manual_seed(42+previous_steps)
-    # Contrastive grammar curriculum, split by subject and object vocabulary.
-    def grammar_pairs(subjects,objects):
-        pairs=[]
-        for s in subjects:
+    # Minimal pairs with matched lengths where possible; separate lexical and construction tests.
+    def pairs(names,objects,heldout=False):
+        out=[]
+        for n in names:
+            subject=n+('은' if (ord(n[-1])-44032)%28 else '는')
             for o in objects:
-                for particle,wrong,tail in [('을','를',' 확인했다.'),('이','가',' 있었다.'),('은','는',' 사라졌다.'),('과','와',' 함께 걸었다.')]:
-                    final=(ord(o[-1])-44032)%28!=0
-                    good,bad=(particle,wrong) if final else (wrong,particle)
-                    prefix=s+'는 ' if particle in ('을','과') else s+'의 '
-                    pairs.append((prefix+o+good+tail,prefix+o+bad+tail))
-                for good,bad in [(' 확인하고 돌아갔다.',' 확인하고 돌아가는 했다.'),(' 살펴보고 있었다.',' 살펴보고 있었다고 했다가 있었다고.'),(' 확인하지 않았다.',' 확인하지 않았는 했다.'),(' 정리한 뒤 나갔다.',' 정리한 뒤 나가는 했다.')]:
-                    final=(ord(o[-1])-44032)%28!=0
-                    prefix=s+'는 '+o+('을' if final else '를')
-                    pairs.append((prefix+good,prefix+bad))
-        return [(a,b) for a,b in pairs if all(ch in lookup for ch in a+b)]
-    gp=grammar_pairs(['경찰','형사','생도','동료','과장','교관','선배','후배','직원','학생','남자','여자'],['서류','가방','문','책','시계','사진','기록','전화','신문','의자','열쇠','모자','상자','편지','장비','수첩'])
-    gv=grammar_pairs(['친구','부하','서장','기자'],['우산','지도','차량','보고서','창문','명단','카메라','지갑'])
+                obj=o+('을' if (ord(o[-1])-44032)%28 else '를')
+                templates=[
+                    ('어제 '+subject+' '+obj+' 확인했다.','어제 '+subject+' '+obj+' 확인한다.'),
+                    (subject+' '+obj+' 확인한 뒤 돌아갔다.',subject+' '+obj+' 확인할 뒤 돌아갔다.'),
+                    (subject+' '+obj+' 확인하지 못했다.',subject+' '+obj+' 확인하지 했다.'),
+                    (subject+' '+obj+' 확인하면서 기록했다.',subject+' '+obj+' 확인하므로서 기록했다.'),
+                    (subject+' '+obj+' 확인할 수 있었다.',subject+' '+obj+' 확인한 수 있었다.'),
+                    (subject+' '+obj+' 확인했기 때문에 안심했다.',subject+' '+obj+' 확인했는 때문에 안심했다.')]
+                if heldout:
+                    templates += [(subject+' '+obj+' 확인하자마자 나갔다.',subject+' '+obj+' 확인했자마자 나갔다.'),(subject+' '+obj+' 확인하기 전에 전화했다.',subject+' '+obj+' 확인하는 전에 전화했다.')]
+                out.extend(templates[1:])
+        return [(a,b) for a,b in out if all(ch in lookup for ch in a+b)]
+    gp=pairs(['경찰','형사','생도','동료','과장','교관','선배','후배','직원','학생'],['서류','가방','문','책','시계','사진','기록','신문','열쇠','수첩'])
+    gv=pairs(['친구','부하','서장','기자'],['우산','지도','차량','보고서','창문','명단','카메라','지갑'],True)
     assert gp and gv and not set(gp)&set(gv)
     def sentence_score(s):
         x=encode(s).unsqueeze(0)
         return -nn.functional.cross_entropy(model(x[:,:-1]).flatten(0,1),x[:,1:].flatten())
+    def correction_prefix(b):return '교정: '+b+'\n정답: '
+    def correction_loss(g,b):
+        prefix=correction_prefix(b)
+        x=encode(prefix+g).unsqueeze(0)
+        logits=model(x[:,:-1])[:,len(prefix)-1:,:]
+        return nn.functional.cross_entropy(logits.flatten(0,1),x[:,len(prefix):].flatten())
     def grammar_eval():
         model.eval()
         with torch.no_grad():
             correct=sum(float(sentence_score(a)>sentence_score(b)) for a,b in gv)
+            exact=0
+            for good,bad in gv[:64]:
+                prefix=correction_prefix(bad)
+                x=encode(prefix).unsqueeze(0)
+                for _ in range(len(good)+8):
+                    logits=model(x[:,-ctx:])[:,-1,:];logits[:,0]=-float('inf')
+                    token=logits.argmax(-1,keepdim=True)
+                    x=torch.cat([x,token],dim=1)
+                    if vocab[token.item()] in ('.','\n'):break
+                exact+=int(''.join(vocab[i] for i in x[0,len(prefix):].tolist())==good)
         model.train()
-        return correct/len(gv)
-    grammar_before=grammar_eval()
-    rng=random.Random(23000)
+        return correct/len(gv),exact/min(64,len(gv))
+    grammar_before,correction_before=grammar_eval()
+    rng=random.Random(28000)
     for group in opt.param_groups:group['lr']=0.0002
     before=evaluate()
     for step in range(a.steps):
@@ -95,10 +114,10 @@ def main():
         if step%2==0:
             good,bad=rng.choice(gp)
             gs,bs=sentence_score(good),sentence_score(bad)
-            l=l+0.5*(-gs+nn.functional.softplus(bs-gs+0.1))
+            l=l+0.5*(-gs+nn.functional.softplus(bs-gs+0.1))+0.75*correction_loss(good,bad)
         l.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),1);opt.step()
         if (step+1)%100==0:print('TRAIN_PROGRESS '+json.dumps({'step':step+1,'total':a.steps,'loss':l.item()}),flush=True)
-    after=evaluate();grammar_after=grammar_eval();model.eval()
+    after=evaluate();grammar_after,correction_after=grammar_eval();model.eval()
     x=encode('나즈나는').unsqueeze(0)
     with torch.no_grad():
         for _ in range(512):
@@ -106,5 +125,5 @@ def main():
             x=torch.cat([x,torch.multinomial(torch.softmax(logits/0.8,dim=-1),1)],dim=1)
     sample=''.join(vocab[i] for i in x[0].tolist())
     torch.save({'weights':model.state_dict(),'vocab':vocab,'context':ctx,'optimizer':opt.state_dict(),'steps':previous_steps+a.steps},a.output)
-    print('TRANSFORMER_REPORT '+json.dumps({'documents':len(docs),'training_chars':len(train),'heldout_chars':len(val),'parameters':sum(p.numel() for p in model.parameters()),'steps':a.steps,'cumulative_steps':previous_steps+a.steps,'validation_before':before,'validation_after':after,'context':ctx,'grammar_train_pairs':len(gp),'grammar_test_pairs':len(gv),'grammar_before':grammar_before,'grammar_after':grammar_after,'grammar_pass':grammar_after>=0.85 and after<=before*1.05,'sample':sample,'semantic':'UNVERIFIED'},ensure_ascii=False))
+    print('TRANSFORMER_REPORT '+json.dumps({'documents':len(docs),'training_chars':len(train),'heldout_chars':len(val),'parameters':sum(p.numel() for p in model.parameters()),'steps':a.steps,'cumulative_steps':previous_steps+a.steps,'validation_before':before,'validation_after':after,'context':ctx,'grammar_train_pairs':len(gp),'grammar_test_pairs':len(gv),'grammar_before':grammar_before,'grammar_after':grammar_after,'correction_before':correction_before,'correction_after':correction_after,'correction_test_count':min(64,len(gv)),'grammar_pass':grammar_after>=0.85 and correction_after>=0.8 and after<=before*1.05,'sample':sample,'semantic':'UNVERIFIED'},ensure_ascii=False))
 if __name__=='__main__':main()
