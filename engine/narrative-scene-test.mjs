@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {realizeInteractions} from './narrative-interaction.mjs';
 import {describeSpace} from './narrative-space.mjs';
 import {particle} from './korean-realizer.mjs';
 import {createStoryState} from './story-state.mjs';
@@ -95,3 +96,12 @@ const spatial=describeSpace(spatialInitial,spatialArc.events,spatialRaw.paragrap
 const desc=spatial.segments.flatMap(x=>x.descriptions);
 const spatialChecks={goal:spatialArc.status==='GOALS_REACHED',movement:spatial.segments.filter(x=>x.from!==x.to).length===2,location:spatial.state.actors.find(x=>x.id==='민서').place==='현관',grounding:desc.every(d=>spatialInitial.facts.includes(d.fact)&&features[d.place].some(f=>f.fact===d.fact)),environment:desc.some(d=>d.fact==='clock')&&desc.some(d=>d.fact==='bench'),noInvented:!spatial.text.includes('화분'),unique:new Set(desc.map(d=>d.fact)).size===desc.length,events:spatial.segments.length===spatialArc.events.length&&spatial.segments.every((x,i)=>x.text===spatialRaw.paragraphs[i].text),dialogue:spatialRaw.paragraphs.some(p=>p.text.includes('“'))&&spatialRaw.paragraphs.every(p=>spatial.text.includes(p.text))};
 console.log('SPACE_REPORT '+JSON.stringify({checks:spatialChecks,characters:[...spatial.text].length,events:spatial.segments.length,descriptions:desc,text:spatial.text,semantic:'UNVERIFIED',fixture:'synthetic structured environment'}));
+
+const socialInitial=createStoryState({actors:[{id:'민서',place:'자료실',energy:100,emotion:'불안'},{id:'준호',place:'자료실',energy:100,emotion:'평온'},{id:'수진',place:'현관',energy:100,emotion:'평온'}],places:['자료실','현관'],goals:[{actor:'민서',fact:'verified'},{actor:'준호',fact:'ready'}]});
+const socialEvents=[{id:'verify',actor:'민서',type:'task',target:'verified',add:['verified'],emotion:'안도',cost:1},{id:'ready',actor:'준호',type:'task',target:'ready',requires:['verified'],add:['ready'],causes:['verify'],cost:1}];
+const socialOptions={taskLabels:{verified:'방문 기록',ready:'인수인계 준비'},taskActions:{verified:'확인',ready:'완료'},profiles:[{actor:'민서',register:'formal',temperament:'reserved',relationships:[{actor:'준호',kind:'superior'}]},{actor:'준호',register:'casual',temperament:'reserved',relationships:[{actor:'민서',kind:'peer'}]}],reports:[{fact:'verified',listener:'준호'},{fact:'ready',listener:'민서'},{fact:'verified',listener:'수진'},{fact:'missing',listener:'준호'}]};
+const socialRaw=realizeCausalArc(socialInitial,socialEvents,socialOptions);
+const social=realizeInteractions(socialInitial,socialEvents,socialRaw.paragraphs,socialOptions);
+const socialAdds=social.segments.flatMap(s=>s.additions),reports=socialAdds.filter(a=>a.kind==='report'),emotions=socialAdds.filter(a=>a.kind==='emotion');
+const socialChecks={emotion:emotions.length===1&&emotions[0].actor==='민서'&&social.state.actors[0].emotion==='안도',formal:reports.some(r=>r.actor==='민서'&&r.register==='formal'&&r.text.includes('확인했습니다.')),casual:reports.some(r=>r.actor==='준호'&&r.register==='casual'&&r.text.includes('마쳤어.')),recipient:reports.length===2&&reports.every(r=>r.actor!==r.listener),remoteBlocked:!reports.some(r=>r.listener==='수진'),factGrounding:reports.every(r=>socialEvents.find(e=>e.id===r.eventId).add.includes(r.fact)),missingBlocked:!reports.some(r=>r.fact==='missing'),eventCoverage:social.segments.length===socialEvents.length&&socialEvents.every(e=>social.segments.some(s=>s.eventId===e.id)),emotionTrace:emotions.every(a=>socialRaw.paragraphs.some(p=>p.beats.some(b=>b.id===a.beatId&&b.kind==='emotion'))),noGenericDuplicate:!social.text.includes('상태로 바뀌었다')};
+console.log('INTERACTION_REPORT '+JSON.stringify({checks:socialChecks,characters:[...social.text].length,text:social.text,additions:socialAdds,semantic:'UNVERIFIED',fixture:'explicit synthetic events and report intents'}));
