@@ -3,16 +3,16 @@ const label=(map,key)=>typeof map[key]==='string'&&map[key].trim()?map[key]:null
 export function realizeStoryParagraph(scene,{taskLabels={},factLabels={},history=[]}={}){
  const sentences=[],omitted=[],used=new Set(history);
  let previousActor=null;
- const emit=(beat,variants)=>{
+ const emit=(beat,variants,related=[])=>{
   const text=variants.find(v=>!used.has(v));
   if(!text){omitted.push({beatId:beat.id,reason:'REPEATED_SURFACE'});return;}
-  used.add(text);sentences.push({text,beatId:beat.id});previousActor=beat.actor;
+  used.add(text);sentences.push({text,beatId:beat.id,sourceBeatIds:[beat.id,...related]});previousActor=beat.actor;
  };
  for(const p of scene.paragraphs){
   const b=p.beat,a=particle(b.actor,'topic'),target=b.target;
   const movement=scene.paragraphs.map(x=>x.beat).find(x=>x.kind==='movement'&&x.actor===b.actor&&x.to===target&&x.from!==x.to);
   if(b.kind==='action'){
-   if(b.action==='move')emit(b,movement?[a+' '+movement.from+'에서 나와 '+particle(target,'direction')+' 향했다.',a+' '+movement.from+'에서 '+target+' 쪽으로 이동했다.']:[a+' '+particle(target,'direction')+' 향했다.',a+' '+target+' 쪽으로 이동했다.']);
+   if(b.action==='move')emit(b,movement?[a+' '+movement.from+'에서 나와 '+particle(target,'direction')+' 향했다.',a+' '+movement.from+'에서 '+target+' 쪽으로 이동했다.']:[a+' '+particle(target,'direction')+' 향했다.',a+' '+target+' 쪽으로 이동했다.'],movement?[movement.id]:[]);
    else if(b.action==='meet')emit(b,[a+' '+particle(target,'with')+' 만났다.',a+' '+particle(target,'object')+' 마주했다.']);
    else if(b.action==='rest')emit(b,[a+' 잠시 쉬었다.',a+' 잠깐 휴식을 취했다.']);
    else if(b.action==='task'&&label(taskLabels,target)){const t=particle(label(taskLabels,target),'object');emit(b,[a+' '+t+' 처리했다.',a+' '+t+' 수행했다.']);}
