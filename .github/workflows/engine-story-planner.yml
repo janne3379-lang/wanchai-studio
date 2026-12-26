@@ -1,0 +1,19 @@
+name: R2 goal-directed story planner
+on:
+  push:
+    paths:
+      - 'engine/**'
+      - 'tests/story-planner.test.mjs'
+      - '.github/workflows/engine-story-planner.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/story-planner.test.mjs

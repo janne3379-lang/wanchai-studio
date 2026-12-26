@@ -6,3 +6,12 @@ V0.8 commit 2d8b42ee7b2ef58f61f06bd059d7fe548c217088. Empty tree and zero branch
 
 ## V0.9
 Screenshot HEAD 7c4cc1522fd11db9b3da229be1f11d193513b3b2 and PROJECT_STATE.md prove browser queried studio repository. Fixed base URL, readonly repo field, ignore restored repo, corrected token guidance, verified SC588 branch fallback (not ACTIVE certification). Fallback must be replaced by evidence-driven discovery. Browser tests and H executor NOT_RUN/incomplete. No canon changes.
+
+
+## 2026-12-26 — independent engine checkpoint (R2)
+- V180 roadmap: previously reported base development 97.6%, operational acceptance 70%; do not inflate on component-only passes.
+- No external LLM, API, downloaded weights or Chinese AI. Canon repository remains read-only.
+- Remediation stages 1–6 previously passed; stage 7 actual long-form generation remains blocked (6/7, 85.7%; stage-7 remediation 4/5, 80%). Integrated short fixture was 773 CP; 2,400-beat repeated fixture rejected (108 unique, 4.5%). Official target remains 40,000–50,000 CP and unchanged H/semantic gates.
+- R1 story state: GitHub run 51878877820 succeeded; state transitions track actor place, energy, emotion, facts, goals and history.
+- R2 goal-directed story planner: `engine/story-planner.mjs` derives collect, move, read, transfer and share events from actors, directed routes, item ownership/knowledge and typed goals. Bounded search; no caller-authored action sequence. `event-scene.mjs` accepts `storyWorld`; extended realization keeps legacy frames. Local tests `node tests/story-planner.test.mjs`: 20/20, synthetic 12-scene pipeline 36/36 unique beats, 784 CP, length VIOLATION, officialAdmission false. GitHub CI outcome must be checked on this commit (not assumed). Scene-to-scene state persistence, emotional causality and free-text goal interpretation are not yet implemented. The test is not proof of literary quality.
+- Next: persistent episode-level state and temporal constraints; event decomposition based on changes in state; emotional/dialogue/environment generation; then actual long fiction capability retest. Do not use repetitive filler or claim semantic verification.

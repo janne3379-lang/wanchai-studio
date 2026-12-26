@@ -1,5 +1,5 @@
 // Explicit scene planning; no invented events or inferred intent.
-import {realizeClause} from './korean-realizer.mjs';
+import {realizeStoryClause} from './clause-realizer.mjs';
 export function planScene({head,memory,scene}){
  if(!/^[a-f0-9]{40}$/i.test(head)||memory.head!==head)throw Error('INVALID_BINDING');
  if(!scene||!Number.isInteger(scene.episode)||scene.episode<1||typeof scene.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(scene.date)||!Number.isFinite(Date.parse(scene.date))||new Date(scene.date).toISOString().slice(0,10)!==scene.date||typeof scene.place!=='string'||!scene.place.trim())throw Error('INVALID_SCENE');
@@ -13,7 +13,7 @@ export function planScene({head,memory,scene}){
  if(b.kind==='CANON_REFERENCE'&&!evidence(b.source))throw Error('MISSING_BEAT_EVIDENCE');
  if(b.kind==='PROPOSED'&&b.source!=null)throw Error('PROPOSAL_SOURCE_CONFLICT');
  if(!b.clause||b.clause.subject!==b.actor)throw Error('ACTOR_MISMATCH');
- const preview=realizeClause(b.clause);
+ const preview=realizeStoryClause(b.clause);
  ids.add(b.id);last=b.order;
  return {...JSON.parse(JSON.stringify(b)),preview};
  });
