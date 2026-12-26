@@ -44,3 +44,5 @@ jobs:
 # Quality stage 5: combined spatial and interaction length tests
 
 # Quality stage 5 repair: distinct objects and report deduplication
+
+# Quality stage 5 repair: fixed event count predicate diversity
