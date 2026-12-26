@@ -1,3 +1,4 @@
+import {expandEventScene} from './event-scene.mjs';
 import {diversifyNarrative} from './narrative-variation.mjs';
 import {buildMemory} from './memory.mjs';
 import {buildVoiceIndex} from './voice-index.mjs';
@@ -13,7 +14,7 @@ export async function assembleDraft({head,branch,files,voiceEntries,episodes,par
  if(!Array.isArray(parts)||parts.length!==12||!parts.every((p,i)=>p.index===i&&p.scene.episode===identity.episode))throw Error('INVALID_PARTS');
  const row=chronology.rows.find(e=>e.episode===identity.episode&&e.mode==='CURRENT');
  if(!row||parts.some(p=>p.scene.date<row.start||p.scene.date>row.end))throw Error('SCENE_DATE_OUTSIDE_EPISODE');
- const generated=parts.map(p=>diversifyNarrative({head,memory,voiceIndex,scene:p.scene,dialogues:p.dialogues}));
+ const generated=parts.map(p=>diversifyNarrative({head,memory,voiceIndex,scene:expandEventScene(p.scene),dialogues:p.dialogues}));
  const text=generated.map(g=>g.text).join('\n\n');
  const seen=new Set(),repetitions=[];
  for(const g of generated)for(const v of g.variants){if(seen.has(v.clause))repetitions.push(v.clause);seen.add(v.clause);}
