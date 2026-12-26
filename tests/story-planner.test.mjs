@@ -3,6 +3,7 @@ import {planStoryWorld as plan} from '../engine/story-planner.mjs';
 import {expandEventScene} from '../engine/event-scene.mjs';
 import {realizeStoryClause} from '../engine/clause-realizer.mjs';
 import {assembleDraft} from '../engine/draft-pipeline.mjs';
+import {planScene} from '../engine/scene-plan.mjs';
 
 const make=()=>({actors:[
  {id:'민수',place:'사무실',energy:10,emotion:'평온',capabilities:['move','collect','read','transfer','share']},
@@ -38,6 +39,7 @@ const tests=[
  const result=await assembleDraft({head,branch:'test',files:[{path,text:quote}],voiceEntries:[],episodes:[{episode:1,start:'1987-08-31',end:'1987-08-31',mode:'CURRENT',source}],parts,identity});
  assert.equal(result.preflight.total,36);assert.equal(result.preflight.unique,36);assert.equal(result.repetitions.length,0);assert.ok(result.text.includes('지영에게 서류를 건넸다.'));assert.equal(result.checks.length.status,'VIOLATION');assert.equal(result.officialAdmission,false);assert.equal(result.semantic,'UNVERIFIED');console.log('R2_PIPELINE '+JSON.stringify({beats:result.preflight.total,unique:result.preflight.unique,cp:[...result.text].length,length:result.checks.length.status,officialAdmission:false}));}],
  ['already-satisfied goals do not pad narrative',()=>{const w=make();w.goals=[{type:'at',actor:'지영',place:'회의실'}];assert.deepEqual(plan(w).events,[]);assert.throws(()=>expandEventScene({...scene,storyWorld:w}),/STORY_PLAN_UNAVAILABLE/);}],
+ ['unregistered clause participants blocked',()=>{const head='a'.repeat(40),source={path:'test.md',line:1,quote:'사무실'},memory={head,records:[{path:source.path,line:1,text:source.quote}]};const s={episode:1,date:'1987-08-31',place:'사무실',source,cast:['민수'],beats:[{id:'a',order:0,actor:'민수',kind:'PROPOSED',clause:{subject:'민수',object:'보고서',recipient:'지영',verb:'건네다'}}]};assert.throws(()=>planScene({head,memory,scene:s}),/UNKNOWN_CLAUSE_TARGET/);assert.throws(()=>realizeStoryClause({...s.beats[0].clause,partner:'지영'}),/AMBIGUOUS_ARGUMENT_FRAME/);}],
  ['semantic certification remains locked',()=>{assert.equal(r.semantic,'UNVERIFIED');assert.equal(r.officialAdmission,false);}]
 ];
 let passed=0;

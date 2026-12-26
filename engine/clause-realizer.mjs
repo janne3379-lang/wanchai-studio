@@ -3,6 +3,7 @@ import {realizeExtended,supportedFrames} from './korean-frames.mjs';
 
 // Backwards-compatible explicit frames for events that affect another actor.
 export function realizeStoryClause(c){
+ if(c.recipient!==undefined&&c.partner!==undefined)throw Error('AMBIGUOUS_ARGUMENT_FRAME');
  if(c.recipient!==undefined){
   if(c.verb!=='건네다'||c.form!==undefined&&c.form!=='past'||c.recipient===c.subject)throw Error('INVALID_RECIPIENT_FRAME');
   if(c.topic!==undefined&&typeof c.topic!=='boolean')throw Error('INVALID_TOPIC');

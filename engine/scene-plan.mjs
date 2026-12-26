@@ -13,6 +13,7 @@ export function planScene({head,memory,scene}){
  if(b.kind==='CANON_REFERENCE'&&!evidence(b.source))throw Error('MISSING_BEAT_EVIDENCE');
  if(b.kind==='PROPOSED'&&b.source!=null)throw Error('PROPOSAL_SOURCE_CONFLICT');
  if(!b.clause||b.clause.subject!==b.actor)throw Error('ACTOR_MISMATCH');
+ for(const target of [b.clause.recipient,b.clause.partner])if(target!==undefined&&!scene.cast.includes(target))throw Error('UNKNOWN_CLAUSE_TARGET');
  const preview=realizeStoryClause(b.clause);
  ids.add(b.id);last=b.order;
  return {...JSON.parse(JSON.stringify(b)),preview};
