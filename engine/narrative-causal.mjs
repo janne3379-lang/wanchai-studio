@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 import {createStoryState,transition} from './story-state.mjs';
 import {searchStoryArc} from './story-arc-search.mjs';
+import {deriveReactions} from './story-reactions.mjs';
 import {deriveBeats} from './story-beats.mjs';
 import {realizeStoryParagraph} from './story-paragraph.mjs';
 export function realizeCausalArc(initial,events,options={}){
- let state=initial;const output=[],seen=new Map();
+ let state=initial;const output=[],seen=new Map(),reactionHistory=[];
  for(const event of events){
   const {beats,state:next}=deriveBeats(state,event);
-  const p=realizeStoryParagraph({paragraphs:beats.map(beat=>({beat}))},options);
+  const reactions=deriveReactions(beats,options.profiles??[],{history:reactionHistory}).filter(r=>r.intent!=='acknowledge');
+  reactionHistory.push(...reactions);
+  const p=realizeStoryParagraph({paragraphs:beats.map(beat=>({beat,reactions:reactions.filter(r=>r.beatId===beat.id)}))},options);
   const previous=output.at(-1);
   const evidence=(event.causes??[]).filter(id=>seen.has(id)&&(event.requires??[]).some(f=>(seen.get(id).add??[]).includes(f)&&state.facts.includes(f)));
   // Prerequisite evidence licenses temporal sequence, not psychological motive or sufficient causation.
   const direct=previous&&evidence.includes(previous.eventId);
   const text=direct&&p.text?'그 뒤 '+p.text:p.text;
-  output.push({...p,text,eventId:event.id,actor:event.actor,evidence,relation:direct?'PREREQUISITE_SEQUENCE':'SEQUENCE'});
+  output.push({...p,reactions,beats,text,eventId:event.id,actor:event.actor,evidence,relation:direct?'PREREQUISITE_SEQUENCE':'SEQUENCE'});
   seen.set(event.id,event);state=next;
  }
  return {paragraphs:output,state,semantic:'UNVERIFIED',officialAdmission:false};
