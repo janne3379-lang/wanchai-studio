@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'engine/train_transformer.py'
       - '.github/workflows/engine-transformer.yml'
 permissions:
   contents: read
@@ -27,7 +26,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: independent-transformer
-          run-id: 51920993572
+          run-id: 51921933280
           github-token: ${{ github.token }}
           path: checkpoint
       - run: python engine/train_transformer.py --corpus canon/releases --resume checkpoint/transformer.pt --steps 10000 --output transformer.pt
