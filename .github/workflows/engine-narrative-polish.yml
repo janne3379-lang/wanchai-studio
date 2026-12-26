@@ -1,5 +1,5 @@
 name: Narrative realization integration
-# Complex clause correction curriculum
+# Scene retest: fixed event count, grounded transitions and location
 on:
   workflow_dispatch:
   push:
