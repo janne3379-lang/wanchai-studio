@@ -1,0 +1,32 @@
+name: R3 story evaluation
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createStoryState,transition} from './engine/story-state.mjs';
+          import {rankCandidates as rank,chooseCandidate as choose} from './engine/story-evaluation.mjs';
+          const s=createStoryState({actors:[{id:'a',place:'A',energy:20,emotion:'평온'}],places:['A','B'],goals:[{actor:'a',fact:'done'}]});
+          const e=(id,fields={})=>({id,actor:'a',type:'task',target:'x',...fields});
+          const prior=transition(s,e('prior',{add:['ready']}));
+          const tests=[
+          ['goal priority',()=>assert.equal(choose(s,[e('a'),e('b',{add:['done']})]).event.id,'b')],
+          ['precondition',()=>assert.equal(rank(s,[e('a',{requires:['missing']})]).length,0)],
+          ['causal bonus',()=>assert.equal(rank(prior,[e('b',{requires:['ready']})])[0].reasons.causal,1)],
+          ['repetition penalty',()=>assert.equal(rank(prior,[e('b')])[0].score,-12)],
+          ['rest urgency',()=>assert.equal(rank(s,[e('a',{type:'rest'})])[0].score,15)],
+          ['cost penalty',()=>assert.equal(rank(s,[e('a',{cost:5})])[0].score,-5)],
+          ['infeasible',()=>assert.equal(rank(s,[e('a',{cost:21})]).length,0)],
+          ['unknown actor',()=>assert.equal(rank(s,[e('a',{actor:'unknown'})]).length,0)],
+          ['tie order',()=>assert.deepEqual(rank(s,[e('b'),e('a')]).map(x=>x.event.id),['a','b'])],
+          ['best selection',()=>assert.equal(choose(s,[e('a',{cost:5}),e('b')]).event.id,'b')],
+          ['empty candidates',()=>assert.equal(choose(s,[]),null)],
+          ['immutability',()=>{const before=structuredClone(s);rank(s,[e('a',{add:['done']})]);assert.deepEqual(s,before);}]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R3_PASS '+n+'/'+tests.length);assert.equal(n,tests.length);
+          JS
