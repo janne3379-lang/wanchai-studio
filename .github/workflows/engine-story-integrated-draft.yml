@@ -1,0 +1,69 @@
+name: R7-4 integrated draft
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janne3379-lang/WanChai-RHKP-Canon
+          ref: b4804f4a976dc1fb2c7da3eb79df931985de44ba
+          token: ${{ secrets.CANON_READ_TOKEN }}
+          path: canon
+          persist-credentials: false
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {generateIntegratedDraft as generate} from './engine/story-integrated-draft.mjs';
+          const source=readFileSync('canon/releases/SC587_R1/KS847_SC587_R1_ORIGINAL_MANUSCRIPT.md','utf8');
+          const quote='1987년 8월 31일 월요일 늦은 오후. 영국령 홍콩, 왕립홍콩경찰 완차이서.';
+          const actorQuote=source.split('\n').find(s=>s.includes('나즈나'));
+          const goals=Array.from({length:60},(_,i)=>({actor:'나즈나',fact:'f'+i}));
+          const canon={source,expectedSha256:'b51add1b2fdce2a3fbf68738f17aad365b30926efb1f00ccbc8d3dd4141ad9b3',actors:[{id:'나즈나',place:'완차이서',energy:100,emotion:'미확인',quote:actorQuote}],places:[{id:'완차이서',quote}],goals};
+          const planning={tasks:goals.map((g,i)=>({...g,place:'완차이서',cost:0,requires:i?['f'+(i-1)]:[]})),maxEvents:80};
+          const taskLabels=Object.fromEntries(goals.map((g,i)=>[g.fact,'시험용 기록 '+String(i+1)+'번 항목']));
+          const layout={identity:{episode:588,revision:1,ks:'KS-8.48'},title:'완차이',episodeTitle:'통합시험 후보',intro:['1987년 8월 31일 오후.','시험용 도입 문단이다.','정본 승인 대상이 아니다.'],chapterTitles:Array.from({length:10},(_,i)=>'시험 '+(i+1)),epilogueTitle:'시험 종료',closing:Array.from({length:7},(_,i)=>'시험용 종결 문단 '+(i+1)+'이며 창작 품질을 인증하지 않는다.')};
+          const base={canon,planning,taskLabels,layout};
+          const r=generate(base);
+          const short={...base,canon:{...canon,goals:goals.slice(0,1)},profiles:[{actor:'나즈나',register:'formal',temperament:'reserved'}]};
+          const dialogue=generate(short);
+          const repeated=generate({...base,taskLabels:Object.fromEntries(goals.map(g=>[g.fact,'업무']))});
+          const missing=generate({...short,taskLabels:{}});
+          const tests=[
+          ['real canon',()=>assert.equal(r.report.canonSha256,canon.expectedSha256)],
+          ['tamper blocked',()=>assert.throws(()=>generate({...base,canon:{...canon,source:source+'x'}}),/CANON_HASH_MISMATCH/)],
+          ['world evidence',()=>assert.equal(r.report.canonEvidence,2)],
+          ['goal reached',()=>assert.equal(r.report.arcStatus,'GOALS_REACHED')],
+          ['large chain',()=>assert.equal(r.report.events,60)],
+          ['causality',()=>assert.ok(r.trace.slice(1).every((t,i)=>t.causes.includes(r.trace[i].eventId)))],
+          ['beats',()=>assert.ok(r.trace.every(t=>t.sentences.length>0))],
+          ['dialogue',()=>assert.match(dialogue.text,/확인하겠습니다/)],
+          ['paragraphs',()=>assert.equal(r.report.paragraphs,60)],
+          ['repeat blocked',()=>assert.equal(repeated.report.status,'BLOCKED_REALIZATION')],
+          ['unsupported blocked',()=>assert.equal(missing.report.status,'BLOCKED_REALIZATION')],
+          ['ten chapters',()=>assert.equal(r.parts.length,11)],
+          ['epilogue',()=>assert.match(r.text,/### 에필로그/)],
+          ['structure inspected',()=>assert.ok(r.report.structure&&typeof r.report.structure.checks.length==='boolean')],
+          ['length measured',()=>assert.equal(r.report.cp,[...r.text].length)],
+          ['trace',()=>assert.ok(r.trace.every(t=>t.sentences.every(s=>s.beatId)))],
+          ['incomplete plan',()=>assert.equal(generate({...base,planning:{...planning,maxEvents:1}}).report.status,'BLOCKED_PLAN')],
+          ['admission blocked',()=>assert.equal(r.report.officialAdmission,false)]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R7_4_PASS '+n+'/'+tests.length);
+          console.log('INTEGRATED_REPORT '+JSON.stringify({...r.report,scope:'REAL_CANON_ANCHOR_SYNTHETIC_TASK_CHAIN',autonomousLongFiction:'NOT_DEMONSTRATED'}));
+          writeFileSync('integrated-draft-report.json',JSON.stringify(r.report,null,2));
+          writeFileSync('integrated-draft-candidate.md',r.text);
+          assert.equal(n,tests.length);
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-draft-test
+          path: |
+            integrated-draft-report.json
+            integrated-draft-candidate.md
