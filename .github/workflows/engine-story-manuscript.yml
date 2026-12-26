@@ -1,0 +1,34 @@
+name: R7 manuscript capability
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createStoryState} from './engine/story-state.mjs';
+          import {generateStoryManuscript as generate} from './engine/story-manuscript.mjs';
+          const s=createStoryState({actors:[{id:'하치만',place:'경찰서',energy:80,emotion:'평온'}],places:['경찰서','식당'],goals:[{actor:'하치만',fact:'done'}]});
+          const planning={links:[{from:'경찰서',to:'식당'}],tasks:[{actor:'하치만',place:'식당',fact:'done'}],profiles:[{actor:'하치만',register:'formal',temperament:'reserved'}],eventsPerChapter:1};
+          const r=generate(s,{planning,taskLabels:{done:'업무'}});
+          const missing=generate(s,{planning});
+          const tests=[
+          ['integration',()=>assert.equal(r.plan.status,'GOALS_REACHED')],
+          ['movement',()=>assert.match(r.parts[0],/식당 쪽으로 이동했다/)],
+          ['task',()=>assert.match(r.parts[1],/업무를 처리했다/)],
+          ['dialogue',()=>assert.match(r.parts[1],/확인하겠습니다/)],
+          ['paragraph count',()=>assert.equal(r.report.paragraphs,2)],
+          ['unique ratio',()=>assert.equal(r.report.ratio,1)],
+          ['unsupported',()=>assert.equal(missing.report.unsupported.length,1)],
+          ['incomplete layout',()=>assert.equal(r.manuscript,null)],
+          ['admission blocked',()=>assert.equal(r.report.officialAdmission,false)],
+          ['semantic unverified',()=>assert.equal(r.report.semantic,'UNVERIFIED')],
+          ['capability blocked',()=>assert.equal(r.report.status,'BLOCKED_CAPABILITY')]
+          ];
+          let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
+          console.log('R7_BASE '+n+'/'+tests.length);
+          console.log('R7_CAPABILITY '+JSON.stringify({...r.report,cp:[...r.parts.join('\n\n')].length,length:'NOT_DEMONSTRATED',canon:'UNVERIFIED',scope:'SHORT_SYNTHETIC_FIXTURE'}));
+          assert.equal(n,tests.length);
+          JS
