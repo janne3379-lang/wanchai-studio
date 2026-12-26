@@ -105,3 +105,27 @@ const social=realizeInteractions(socialInitial,socialEvents,socialRaw.paragraphs
 const socialAdds=social.segments.flatMap(s=>s.additions),reports=socialAdds.filter(a=>a.kind==='report'),emotions=socialAdds.filter(a=>a.kind==='emotion');
 const socialChecks={emotion:emotions.length===1&&emotions[0].actor==='민서'&&social.state.actors[0].emotion==='안도',formal:reports.some(r=>r.actor==='민서'&&r.register==='formal'&&r.text.includes('확인했습니다.')),casual:reports.some(r=>r.actor==='준호'&&r.register==='casual'&&r.text.includes('마쳤어.')),recipient:reports.length===2&&reports.every(r=>r.actor!==r.listener),remoteBlocked:!reports.some(r=>r.listener==='수진'),factGrounding:reports.every(r=>socialEvents.find(e=>e.id===r.eventId).add.includes(r.fact)),missingBlocked:!reports.some(r=>r.fact==='missing'),eventCoverage:social.segments.length===socialEvents.length&&socialEvents.every(e=>social.segments.some(s=>s.eventId===e.id)),emotionTrace:emotions.every(a=>socialRaw.paragraphs.some(p=>p.beats.some(b=>b.id===a.beatId&&b.kind==='emotion'))),noGenericDuplicate:!social.text.includes('상태로 바뀌었다')};
 console.log('INTERACTION_REPORT '+JSON.stringify({checks:socialChecks,characters:[...social.text].length,text:social.text,additions:socialAdds,semantic:'UNVERIFIED',fixture:'explicit synthetic events and report intents'}));
+
+ // Integrate both realization modules against one shared event history.
+for(const count of [24,48]){
+ const names=['민서','준호'],rooms=['자료실','복도','현관'];
+ const initial=createStoryState({actors:names.map(id=>({id,place:rooms[0],energy:100,emotion:'평온'})),places:rooms,facts:['shelf','clock','bench'],goals:Array.from({length:count},(_,i)=>({actor:names[i%2],fact:'job'+i}))});
+ const events=[],taskLabels={},taskActions={},reports=[];
+ for(let i=0;i<count;i++){
+  const actor=names[i%2],room=rooms[Math.floor(i/(count/3))];
+  if(i===count/3||i===2*count/3)for(const a of names)events.push({id:'move'+i+a,actor:a,type:'move',target:room,destination:room,cost:5});
+  const fact='job'+i;
+  taskLabels[fact]=i<24?labels[i]:['오후','저녁'][Math.floor((i-24)/12)]+' '+labels[i-24];
+  taskActions[fact]=['확인','정리','점검'][i%3];
+  events.push({id:fact,actor,type:'task',target:fact,add:[fact],requires:i?['job'+(i-1)]:[],causes:i?['job'+(i-1)]:[],cost:1,...(i===0?{emotion:'긴장'}:i===count-2?{emotion:'안도'}:{})});
+  if(i%8===3)reports.push({fact,listener:names[1-i%2]});
+ }
+ const opts={profiles:options.profiles,taskLabels,taskActions,reports};
+ const raw=realizeCausalArc(initial,events,opts);
+ const interaction=realizeInteractions(initial,events,raw.paragraphs,opts);
+ const space=describeSpace(initial,events,interaction.segments,features);
+ const sentences=space.segments.flatMap(s=>[s.text,...s.descriptions.map(d=>d.text)]).filter(Boolean);
+ const text=space.text;
+ const checks={length:[...text].length>=(count===24?500:1000),goals:initial.goals.every(g=>space.state.facts.includes(g.fact)),eventCoverage:space.segments.length===events.length&&space.segments.every((s,i)=>s.eventId===events[i].id),space:space.segments.flatMap(s=>s.descriptions).length>=2,emotion:interaction.segments.flatMap(s=>s.additions).filter(a=>a.kind==='emotion').length===2,dialogue:interaction.segments.flatMap(s=>s.additions).filter(a=>a.kind==='report').length===reports.length,unique:new Set(sentences).size===sentences.length,location:space.state.actors.every(a=>a.place==='현관'),noInvented:!text.includes('화분')};
+ console.log('COMBINED_REPORT '+JSON.stringify({count,checks,characters:[...text].length,events:events.length,text,semantic:'UNVERIFIED',fixture:'explicit synthetic event sequence; not autonomous planning'}));
+}
