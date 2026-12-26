@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {describeSpace} from './narrative-space.mjs';
 import {particle} from './korean-realizer.mjs';
 import {createStoryState} from './story-state.mjs';
 import {searchStoryArc} from './story-arc-search.mjs';
@@ -84,3 +85,13 @@ const overt=s.polished.filter(x=>x.connector).map(x=>x.connector);
 const grammarErrors=s.text.match(/\S+[을를]\s+정리를\s+마쳤다/g)??[];
 const repair={grammar:grammarErrors.length===0,connectorReduction:overt.length<12,adjacentConnectorRepeat:overt.every((x,i)=>i===0||x!==overt[i-1]),length:checks.length,trace:checks.trace,dialogue:checks.dialogue,coverage:style.postCoverage,noDuplicate:quality.duplicateActionReferences===0};
 console.log('REPAIR_REPORT '+JSON.stringify({checks:repair,grammarErrors,explicitLinks:overt.length,semantic:'UNVERIFIED',scope:'targeted regression only'}));
+
+const spatialInitial=createStoryState({actors:[{id:'민서',place:'자료실',energy:100,emotion:'평온'},{id:'준호',place:'현관',energy:100,emotion:'평온'}],places:['자료실','복도','현관'],facts:['shelf','clock','bench'],goals:[{actor:'민서',fact:'done'}]});
+const spatialOptions={taskLabels:{done:'방문 기록'},taskActions:{done:'확인'},profiles:options.profiles};
+const spatialArc=searchStoryArc(spatialInitial,{links:[{from:'자료실',to:'복도'},{from:'복도',to:'현관'}],tasks:[{actor:'민서',place:'현관',fact:'done',requires:['met:'+JSON.stringify(['민서','준호'].sort())],cost:1}],maxEvents:12});
+const spatialRaw=realizeCausalArc(spatialInitial,spatialArc.events,spatialOptions);
+const features={'자료실':[{object:'책장',relation:'있다',fact:'shelf'}],'복도':[{object:'벽시계',relation:'걸려 있다',position:'복도 벽',fact:'clock'},{object:'화분',relation:'있다',fact:'absent'}],'현관':[{object:'긴 의자',relation:'놓여 있다',fact:'bench'}]};
+const spatial=describeSpace(spatialInitial,spatialArc.events,spatialRaw.paragraphs,features);
+const desc=spatial.segments.flatMap(x=>x.descriptions);
+const spatialChecks={goal:spatialArc.status==='GOALS_REACHED',movement:spatial.segments.filter(x=>x.from!==x.to).length===2,location:spatial.state.actors.find(x=>x.id==='민서').place==='현관',grounding:desc.every(d=>spatialInitial.facts.includes(d.fact)&&features[d.place].some(f=>f.fact===d.fact)),environment:desc.some(d=>d.fact==='clock')&&desc.some(d=>d.fact==='bench'),noInvented:!spatial.text.includes('화분'),unique:new Set(desc.map(d=>d.fact)).size===desc.length,events:spatial.segments.length===spatialArc.events.length&&spatial.segments.every((x,i)=>x.text===spatialRaw.paragraphs[i].text),dialogue:spatialRaw.paragraphs.some(p=>p.text.includes('“'))&&spatialRaw.paragraphs.every(p=>spatial.text.includes(p.text))};
+console.log('SPACE_REPORT '+JSON.stringify({checks:spatialChecks,characters:[...spatial.text].length,events:spatial.segments.length,descriptions:desc,text:spatial.text,semantic:'UNVERIFIED',fixture:'synthetic structured environment'}));
