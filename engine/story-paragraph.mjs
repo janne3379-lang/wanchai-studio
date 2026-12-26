@@ -32,6 +32,7 @@ export function realizeStoryParagraph(scene,{taskLabels={},taskActions={},factLa
   }
   for(const r of p.reactions??[]){
    if(r.beatId!==b.id||r.actor!==b.actor||!r.dialogue)continue;
+   if(b.kind==='action'&&b.action==='task'&&taskActions[target])continue;
    emit(b,previousActor===r.actor?['“'+r.dialogue+'”','“'+r.dialogue+'” '+particle(r.actor,'subject')+' 말했다.']:[particle(r.actor,'topic')+' 말했다. “'+r.dialogue+'”','“'+r.dialogue+'” '+particle(r.actor,'subject')+' 말했다.']);
   }
  }
