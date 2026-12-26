@@ -26,3 +26,5 @@ jobs:
       - run: node engine/narrative-polish.mjs checkpoint/transformer.pt
 
       - run: node engine/narrative-connect.mjs
+
+      - run: node engine/narrative-causal.mjs
