@@ -1,6 +1,6 @@
 // Deterministic Korean surface realization. No model, network or learned semantics.
 const clean=s=>{if(typeof s!=='string'||!s.trim()||s!==s.trim()||/[\r\n]/.test(s))throw Error('INVALID_LEXEME');return s.normalize('NFC');};
-export function coda(word){const s=clean(word),n=s.codePointAt(s.length-1)-0xac00;if(n<0||n>11171)throw Error('UNKNOWN_PRONUNCIATION');return n%28;}
+export function coda(word){const s=clean(word),last=s.at(-1);if(/^[0-9]$/.test(last))return [21,8,0,16,0,0,1,8,8,0][Number(last)];const n=s.codePointAt(s.length-1)-0xac00;if(n<0||n>11171)throw Error('UNKNOWN_PRONUNCIATION');return n%28;}
 const pairs={topic:['은','는'],subject:['이','가'],object:['을','를'],with:['과','와'],direction:['으로','로']};
 export function particle(word,kind){const s=clean(word),p=pairs[kind];if(!Array.isArray(p))throw Error('INVALID_PARTICLE');const c=coda(s);return s+p[(c===0||(kind==='direction'&&c===8))?1:0];}
 const verbs=Object.freeze({
