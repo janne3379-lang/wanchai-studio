@@ -129,3 +129,40 @@ for(const count of [24,48]){
  const checks={length:[...text].length>=(count===24?500:1000),goals:initial.goals.every(g=>space.state.facts.includes(g.fact)),eventCoverage:space.segments.length===events.length&&space.segments.every((s,i)=>s.eventId===events[i].id),space:space.segments.flatMap(s=>s.descriptions).length>=2,emotion:interaction.segments.flatMap(s=>s.additions).filter(a=>a.kind==='emotion').length===2,dialogue:interaction.segments.flatMap(s=>s.additions).filter(a=>a.kind==='report').length===reports.length,unique:new Set(sentences).size===sentences.length,location:space.state.actors.every(a=>a.place==='현관'),noInvented:!text.includes('화분')};
  console.log('COMBINED_REPORT '+JSON.stringify({count,checks,characters:[...text].length,events:events.length,text,semantic:'UNVERIFIED',fixture:'explicit synthetic event sequence; not autonomous planning'}));
 }
+
+ // Distinct objects, no temporal prefix expansion. Explicit fixture, not autonomous invention.
+const groups=[
+['출입 허가증','방문자 신분증','출입문 잠금장치','비상 연락망','당직 교대표','분실물 접수증','보안 경보 기록','외부 차량 등록증','우편물 수령증','방문 목적 기록','안내 데스크 전화기','출입 통제 단말기'],
+['문서 보존 기한','기밀 문서 봉인','폐기 승인서','문서 이관 신청서','자료 열람 권한','기록물 색인','전자 문서 백업','보존 상자 식별표','문서 반출 승인서','서고 온도 기록','기록물 훼손 신고서','자료 복구 요청서'],
+['비상구 안내판','소화기 압력계','구급함 비품','비상 조명','전기 분전반','누수 신고서','환기 설비','승강기 검사표','시설 보수 요청서','비상 방송 장치','화재 감지기','대피 경로 안내도'],
+['회의 참석자 명단','회의실 예약표','발표 자료','회의 안건','회의록 초안','의결 사항 기록','참석 확인서','업무 배정표','협조 요청 공문','결재 대기 문서','예산 집행 내역','물품 구매 신청서'],
+['재고 수량 기록','납품 확인서','물품 검수표','장비 대여증','반납 장비 상태','수리 의뢰서','소모품 지급 기록','창고 배치도','물품 이동 승인서','폐품 처리 기록','공용 장비 사용표','재고 차이 보고서'],
+['교육 참가 신청서','교육 일정표','강의실 배치표','교재 배부 기록','실습 장비 목록','교육 출석부','평가 결과표','수료 확인서','교육 만족도 설문','추가 교육 요청서','강사 연락처','교육 결과 보고서'],
+['민원 접수 번호','민원 처리 기한','답변 초안','상담 예약 기록','처리 담당자 명단','이의 신청서','민원 이관 기록','답변 발송 기록','추가 자료 요청서','민원 종결 승인서','상담실 사용표','민원 통계 자료'],
+['통신 장비 상태','내부 연락처 목록','전화 연결 기록','전산 장애 신고서','사용자 권한 목록','접속 오류 기록','보안 업데이트 내역','전산 점검 결과','데이터 복원 기록','장애 대응 절차서','서비스 재개 승인서','전산 인수인계 기록'],
+['정산 영수증','지출 승인서','계약 변경 내역','거래처 연락망','대금 지급 기록','정산 차이 확인서','검수 완료 증명서','계약 종료 통지서','미지급금 목록','예산 잔액표','회계 감사 요청서','최종 정산 보고서']];
+const distinct=groups.flat(),names=['민서','준호'],rooms=['자료실','복도','현관'];
+const longInitial=createStoryState({actors:names.map(id=>({id,place:rooms[0],energy:100,emotion:'평온'})),places:rooms,facts:['shelf','clock','bench'],goals:distinct.map((_,i)=>({actor:names[i%2],fact:'long'+i}))});
+const longEvents=[],longOpts={profiles:options.profiles,taskLabels:{},taskActions:{},reports:[]};
+for(let i=0;i<distinct.length;i++){
+ const actor=names[i%2],fact='long'+i;
+ if(i===36||i===72)for(const a of names)longEvents.push({id:'longmove'+i+a,actor:a,type:'move',target:rooms[i/36],destination:rooms[i/36],cost:5});
+ longOpts.taskLabels[fact]=distinct[i];longOpts.taskActions[fact]='확인';
+ longEvents.push({id:fact,actor,type:'task',target:fact,add:[fact],requires:i?['long'+(i-1)]:[],causes:i?['long'+(i-1)]:[],cost:1,...(i===0?{emotion:'긴장'}:i===106?{emotion:'안도'}:{})});
+ if(i%12===11)longOpts.reports.push({fact,listener:names[1-i%2]});
+}
+const lr=realizeCausalArc(longInitial,longEvents,longOpts);
+const li=realizeInteractions(longInitial,longEvents,lr.paragraphs,longOpts);
+// A spoken report realizes the completed action once; retain other beats and provenance.
+for(const s of li.segments){
+ const report=s.additions.find(a=>a.kind==='report');
+ if(!report)continue;
+ const p=lr.paragraphs.find(p=>p.eventId===s.eventId);
+ const action=p.beats.find(b=>b.kind==='action');
+ const base=p.sentences.filter(x=>x.beatId!==action.id&&!s.additions.some(a=>a.beatId===x.beatId)).map(x=>x.text);
+ s.text=[...base,...s.additions.map(a=>a.text)].join(' ');
+ s.reportedActionBeat=action.id;
+}
+const ls=describeSpace(longInitial,longEvents,li.segments,features);
+const longChecks={length:[...ls.text].length>=3000,uniqueObjects:new Set(distinct).size===distinct.length,timeConflict:!/(오후 오전|오후 오후|저녁 내일)/.test(ls.text),goals:longInitial.goals.every(g=>ls.state.facts.includes(g.fact)),events:ls.segments.length===longEvents.length,location:ls.state.actors.every(a=>a.place==='현관'),reportCoverage:li.segments.filter(s=>s.reportedActionBeat).length===longOpts.reports.length,reportNoDuplicate:li.segments.filter(s=>s.reportedActionBeat).every(s=>{const a=s.additions.find(a=>a.kind==='report');return s.text.split(longOpts.taskLabels[a.fact]).length===2}),environment:ls.segments.flatMap(s=>s.descriptions).length===3};
+console.log('LONG_SCENE_REPORT '+JSON.stringify({checks:longChecks,characters:[...ls.text].length,events:longEvents.length,uniqueObjects:distinct.length,text:ls.text,semantic:'UNVERIFIED',fixture:'manually specified distinct tasks; repetitive predicate remains'}));
