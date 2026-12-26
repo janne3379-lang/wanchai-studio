@@ -1,0 +1,58 @@
+import argparse, json, pathlib, re, random
+import torch
+from torch import nn
+class Model(nn.Module):
+    def __init__(self,n,ctx=128):
+        super().__init__()
+        self.ctx=ctx
+        self.token=nn.Embedding(n,128)
+        self.pos=nn.Embedding(ctx,128)
+        self.layers=nn.TransformerEncoder(nn.TransformerEncoderLayer(128,4,256,batch_first=True,dropout=0.1),3)
+        self.out=nn.Linear(128,n)
+    def forward(self,x):
+        t=x.shape[1]
+        h=self.token(x)+self.pos(torch.arange(t,device=x.device))
+        mask=torch.ones(t,t,device=x.device,dtype=torch.bool).triu(1)
+        return self.out(self.layers(h,mask=mask))
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--corpus',required=True)
+    p.add_argument('--steps',type=int,default=500)
+    p.add_argument('--output',default='transformer.pt')
+    a=p.parse_args()
+    torch.manual_seed(42);random.seed(42);torch.set_num_threads(4)
+    docs={}
+    for f in pathlib.Path(a.corpus).rglob('*ORIGINAL_MANUSCRIPT.md'):
+        m=re.search(r'SC(\d+)_R(\d+)',str(f))
+        if not m:continue
+        ep,rev=map(int,m.groups())
+        if ep not in docs or rev>docs[ep][0]:docs[ep]=(rev,f.read_text(encoding='utf8'))
+    train='\n\n'.join(v[1] for k,v in sorted(docs.items()) if k not in (587,588))
+    val='\n\n'.join(v[1] for k,v in sorted(docs.items()) if k in (587,588))
+    if len(train)<10000 or len(val)<256:raise ValueError('Insufficient independent corpus')
+    vocab=['<UNK>']+sorted(set(train));lookup={c:i for i,c in enumerate(vocab)}
+    encode=lambda s:torch.tensor([lookup.get(c,0) for c in s],dtype=torch.long)
+    tr,va=encode(train),encode(val)
+    model=Model(len(vocab));opt=torch.optim.AdamW(model.parameters(),lr=0.0006)
+    def batch(data):
+        starts=torch.randint(len(data)-129,(8,))
+        return torch.stack([data[i:i+128] for i in starts]),torch.stack([data[i+1:i+129] for i in starts])
+    def loss(data):
+        x,y=batch(data);return nn.functional.cross_entropy(model(x).flatten(0,1),y.flatten())
+    def evaluate():
+        model.eval()
+        with torch.no_grad():v=sum(loss(va).item() for _ in range(12))/12
+        model.train();return v
+    before=evaluate()
+    for step in range(a.steps):
+        opt.zero_grad();l=loss(tr);l.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),1);opt.step()
+    after=evaluate();model.eval()
+    x=encode('나즈나는').unsqueeze(0)
+    with torch.no_grad():
+        for _ in range(512):
+            logits=model(x[:,-128:])[:,-1,:];logits[:,0]=-float('inf')
+            x=torch.cat([x,torch.multinomial(torch.softmax(logits/0.8,dim=-1),1)],dim=1)
+    sample=''.join(vocab[i] for i in x[0].tolist())
+    torch.save({'weights':model.state_dict(),'vocab':vocab,'context':128},a.output)
+    print('TRANSFORMER_REPORT '+json.dumps({'documents':len(docs),'training_chars':len(train),'heldout_chars':len(val),'parameters':sum(p.numel() for p in model.parameters()),'steps':a.steps,'validation_before':before,'validation_after':after,'sample':sample,'semantic':'UNVERIFIED'},ensure_ascii=False))
+if __name__=='__main__':main()
