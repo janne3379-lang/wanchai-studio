@@ -21,10 +21,15 @@ jobs:
           ['changed speaker',()=>assert.match(changed.text,/나즈나는 말했다/)],
           ['origin',()=>assert.match(r.text,/경찰서/)],
           ['destination',()=>assert.match(r.text,/식당/)],
-          ['movement fidelity',()=>assert.match(r.text,/경찰서에서 식당까지/)],
+          ['movement fidelity',()=>assert.match(r.text,/경찰서에서 나와 식당으로/)],
           ['no invented detail',()=>assert.ok(!run([action]).text.includes('경찰서'))],
           ['duplicate protection',()=>{const q=run([action,movement],{history:r.sentences.map(s=>s.text)});assert.ok(q.sentences.every(s=>!r.sentences.some(t=>t.text===s.text)));}],
-          ['traceability',()=>assert.ok(r.sentences.every(s=>['a','m'].includes(s.beatId)))]
+          ['traceability',()=>assert.ok(r.sentences.every(s=>['a','m'].includes(s.beatId)))],
+          ['combined movement',()=>assert.equal(r.sentences.filter(s=>s.text.includes('식당')).length,1)],
+          ['combined evidence',()=>assert.deepEqual(r.sentences[0].sourceBeatIds,['a','m'])],
+          ['standalone movement',()=>assert.match(run([movement]).text,/경찰서에서 식당으로 이동했다/)],
+          ['emotion fidelity',()=>assert.match(run([{id:'e',actor:'하치만',kind:'emotion',from:'긴장',to:'안정'}]).text,/긴장에서 안정/)],
+          ['other actor isolation',()=>assert.ok(!run([action,{...movement,actor:'나즈나'}]).sentences[0].text.includes('경찰서'))]
           ];
           let n=0;for(const [name,test] of tests){try{test();n++;console.log('PASS '+name);}catch(e){console.error('FAIL '+name,e);}}
           console.log('R7_5_1_PASS '+n+'/'+tests.length);
