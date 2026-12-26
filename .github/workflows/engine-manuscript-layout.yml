@@ -1,0 +1,24 @@
+name: Manuscript layout
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {layoutManuscript as layout} from './engine/manuscript-layout.mjs';
+          const input={identity:{episode:588,revision:1,ks:'KS-8.48'},title:'완차이',episodeTitle:'송별',intro:['1987년 8월 31일 오후.','두 번째 문단.','세 번째 문단.'],chapterTitles:Array.from({length:10},(_,i)=>'제목 '+i),epilogueTitle:'마무리',parts:Array.from({length:11},()=> '가'.repeat(3900)),closing:Array.from({length:7},()=> '나'.repeat(45))};
+          const r=layout(input);
+          for(const [key,value] of Object.entries(r.result.checks))assert.equal(value,true,key);
+          assert.equal(r.result.status,'STRUCTURAL_PASS_ONLY');
+          assert.equal(r.officialAdmission,false);
+          assert.throws(()=>layout({...input,intro:[]}));
+          assert.throws(()=>layout({...input,chapterTitles:[]}));
+          assert.throws(()=>layout({...input,closing:[]}));
+          assert.throws(()=>layout({...input,parts:[]}));
+          assert.equal(layout({...input,closing:Array(7).fill('짧다')}).result.checks.closing,false);
+          assert.equal(layout({...input,parts:Array(11).fill('짧다')}).result.checks.length,false);
+          console.log('LAYOUT_PASS 17/17');
+          JS
