@@ -342,3 +342,10 @@ try{generateIntegratedDraft({...linkedOpts,planning:{goalDependencies:[...linked
 try{generateIntegratedDraft({...linkedOpts,planning:{goalDependencies:[{goal:'당직 회의 준비',requires:['missing']}]}});}catch(e){unknownBlocked=e.message==='INVALID_GOAL_DEPENDENCY';}
 const linkedChecks={goal:linkedDraft.report.arcStatus==='GOALS_REACHED',events:linkedDraft.report.events===12,order:linkedDependencies.every(d=>findTarget(d.requires[0])>=0&&findTarget(d.requires[0])<findTarget(linkedPlans.find(p=>p.goal===d.goal).steps[0])),causes:linkedDependencies.every(d=>linkedTrace[findTarget(linkedPlans.find(p=>p.goal===d.goal).steps[0])]?.causes.includes(linkedTrace[findTarget(d.requires[0])]?.eventId)),cycleBlocked,unknownBlocked,contextual:contextualGoal.report.events===4,domain:domainDraft.report.events===24,notAdmitted:!linkedDraft.report.officialAdmission};
 console.log('PRODUCTION_LINKED_GOAL_REPORT '+JSON.stringify({checks:linkedChecks,events:linkedDraft.report.events,characters:linkedDraft.report.cp,plans:linkedPlans,text:linkedDraft.text,semantic:'UNVERIFIED'}));
+
+const handoffOpts={...linkedOpts,planning:{...linkedOpts.planning,requireHandoffs:true}};
+const handoffDraft=generateIntegratedDraft(handoffOpts);
+const handoffPlan=handoffDraft.report.goalDecomposition;
+const handoffTrace=handoffDraft.trace.filter(t=>t.handoff);
+const handoffChecks={goal:handoffDraft.report.arcStatus==='GOALS_REACHED',events:handoffDraft.report.events===14,handoffs:handoffTrace.length===2,source:handoffTrace.every(t=>t.causes.some(id=>JSON.parse(id)[3]===t.handoff.sourceFact)),recipient:handoffTrace.every(t=>t.text===undefined&&t.sentences.some(s=>s.text.includes(t.handoff.listener+'에게'))),followup:handoffTrace.every(t=>handoffDraft.trace.some(n=>n.causes.includes(t.eventId)&&JSON.parse(n.eventId)[1]===t.handoff.listener)),distinct:handoffPlan.handoffs.length===2,legacy:linkedDraft.report.events===12,notAdmitted:!handoffDraft.report.officialAdmission};
+console.log('PRODUCTION_HANDOFF_REPORT '+JSON.stringify({checks:handoffChecks,events:handoffDraft.report.events,characters:handoffDraft.report.cp,text:handoffDraft.text,semantic:'UNVERIFIED'}));
