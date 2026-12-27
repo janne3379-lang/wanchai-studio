@@ -329,3 +329,16 @@ console.log('PRODUCTION_DOMAIN_REPORT '+JSON.stringify({checks:domainChecks,char
 const contextualGoal=generateIntegratedDraft({canon:{...affectCanon,goals:[{actor:'서윤',fact:'실습 종료 후 귀환 준비'}]}});
 const contextualChecks={goal:contextualGoal.report.arcStatus==='GOALS_REACHED',events:contextualGoal.report.events===4,output:contextualGoal.text.includes('실습 종료 후 귀환 준비를 마쳤다.'),supported:contextualGoal.report.goalDecomposition.unsupported.length===0};
 console.log('PRODUCTION_CONTEXTUAL_GOAL_REPORT '+JSON.stringify({checks:contextualChecks,characters:contextualGoal.report.cp,events:contextualGoal.report.events}));
+
+const linkedGoals=[{actor:'민서',fact:'기록 인수인계 준비'},{actor:'준호',fact:'당직 회의 준비'},{actor:'민서',fact:'업무 보고 준비'}];
+const linkedDependencies=[{goal:'당직 회의 준비',requires:['기록 인수인계 준비']},{goal:'업무 보고 준비',requires:['당직 회의 준비']}];
+const linkedOpts={canon:{...scaleCanon,goals:linkedGoals},planning:{goalDependencies:linkedDependencies,maxEvents:30,maxStates:2000},sceneComposition:true};
+const linkedDraft=generateIntegratedDraft(linkedOpts);
+const linkedPlans=linkedDraft.report.goalDecomposition.plans;
+const linkedTrace=linkedDraft.trace;
+const findTarget=f=>linkedTrace.findIndex(t=>JSON.parse(t.eventId)[3]===f);
+let cycleBlocked=false,unknownBlocked=false;
+try{generateIntegratedDraft({...linkedOpts,planning:{goalDependencies:[...linkedDependencies,{goal:'기록 인수인계 준비',requires:['업무 보고 준비']}]}});}catch(e){cycleBlocked=e.message==='CYCLIC_GOAL_DEPENDENCY';}
+try{generateIntegratedDraft({...linkedOpts,planning:{goalDependencies:[{goal:'당직 회의 준비',requires:['missing']}]}});}catch(e){unknownBlocked=e.message==='INVALID_GOAL_DEPENDENCY';}
+const linkedChecks={goal:linkedDraft.report.arcStatus==='GOALS_REACHED',events:linkedDraft.report.events===12,order:linkedDependencies.every(d=>findTarget(d.requires[0])>=0&&findTarget(d.requires[0])<findTarget(linkedPlans.find(p=>p.goal===d.goal).steps[0])),causes:linkedDependencies.every(d=>linkedTrace[findTarget(linkedPlans.find(p=>p.goal===d.goal).steps[0])]?.causes.includes(linkedTrace[findTarget(d.requires[0])]?.eventId)),cycleBlocked,unknownBlocked,contextual:contextualGoal.report.events===4,domain:domainDraft.report.events===24,notAdmitted:!linkedDraft.report.officialAdmission};
+console.log('PRODUCTION_LINKED_GOAL_REPORT '+JSON.stringify({checks:linkedChecks,events:linkedDraft.report.events,characters:linkedDraft.report.cp,plans:linkedPlans,text:linkedDraft.text,semantic:'UNVERIFIED'}));
