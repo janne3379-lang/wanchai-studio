@@ -10,11 +10,12 @@ import {realizeStoryParagraph} from './story-paragraph.mjs';
 import {partitionStoryScenes} from './story-chapter-boundaries.mjs';
 import {inspectStoryClosure} from './story-closure.mjs';
 import {layoutManuscript} from './manuscript-layout.mjs';
-export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0}){
+export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false}){
  const verified=buildCanonState(canon);
  const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state);
  const initial=decomposition?{...verified.state,goals:[...verified.state.goals,...decomposition.goals]}:verified.state;
  if(decomposition){planning={...planning,tasks:decomposition.tasks};taskLabels={...decomposition.taskLabels,...taskLabels};taskActions={...decomposition.taskActions,...taskActions};}
+ if(strictTaskLexicon){taskActions={...taskActions};for(const [fact,label] of Object.entries(taskLabels))if(taskActions[fact]==='완료'&&!/(준비|업무|작업|절차|작성|정리|점검|확인|전달|검토|처리|수리|복구|인수인계|보고)$/.test(label))taskActions[fact]='확인';}
  const arc=searchStoryArc(initial,planning);
  let state=initial;
  const observationSpecs=[],baseSegments=[],interactionReports=[],scheduledFacts=new Set();
@@ -37,8 +38,8 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
   baseSegments.push({...p,beats:result.beats,eventId:event.id});
   state=result.state;
  }
- const interactions=reportPolicy?realizeInteractions(initial,arc.events,baseSegments,{profiles,taskLabels,taskActions,reports:interactionReports}).segments:baseSegments;
- if(reportPolicy)for(const [i,s] of interactions.entries())trace[i].interactions=s.additions;
+ const interactions=reportPolicy?realizeInteractions(initial,arc.events,baseSegments,{profiles,taskLabels,taskActions,reports:interactionReports,replaceReportedAction}).segments:baseSegments;
+ if(reportPolicy)for(const [i,s] of interactions.entries()){trace[i].interactions=s.additions;trace[i].replacedBeatIds=s.replacedBeatIds;trace[i].sentences=trace[i].sentences.filter(x=>!s.replacedBeatIds.includes(x.beatId));}
  const expanded=realizeObservations(initial,arc.events,interactions,{observations:observationSpecs});
  for(const [i,s] of expanded.segments.entries()){
   trace[i].observations=s.expansions;
