@@ -3,6 +3,12 @@ import {generateCandidates} from './story-candidates.mjs';
 import {rankCandidates} from './story-evaluation.mjs';
 export function searchStoryArc(initial,{links=[],tasks=[],maxEvents=100,maxStates=2000}={}){
  if(!Number.isInteger(maxEvents)||maxEvents<1||maxEvents>500||!Number.isInteger(maxStates)||maxStates<1||maxStates>20000)throw Error('INVALID_SEARCH_LIMIT');
+ // Backward relevance closure: prerequisite tasks need not be declared final goals.
+ const required=new Set(pendingGoals(initial).map(g=>g.fact));
+ let changed=true;
+ while(changed){changed=false;for(const t of tasks)if(required.has(t.fact))for(const fact of t.requires??[])if(!required.has(fact)){required.add(fact);changed=true;}}
+ const relevant=tasks.filter(t=>required.has(t.fact));
+ const candidateState=state=>({...state,goals:[...state.goals,...relevant.filter(t=>!state.goals.some(g=>g.actor===t.actor&&g.fact===t.fact)).map(t=>({actor:t.actor,fact:t.fact}))]});
  const key=e=>JSON.stringify([e.actor,e.type,e.target]);
  const stack=[{state:structuredClone(initial),events:[],used:new Set()}];
  let explored=0,best=stack[0],limited=false;
@@ -15,7 +21,7 @@ export function searchStoryArc(initial,{links=[],tasks=[],maxEvents=100,maxState
   if(pendingGoals(state).length<pendingGoals(best.state).length)best=node;
   if(!pendingGoals(state).length)return report(node,'GOALS_REACHED');
   if(events.length>=maxEvents){limited=true;continue;}
-  const ranked=rankCandidates(state,generateCandidates(state,{links,tasks})).filter(x=>!used.has(key(x.event)));
+  const ranked=rankCandidates(state,generateCandidates(candidateState(state),{links,tasks:relevant})).filter(x=>!used.has(key(x.event)));
   for(const {event,score} of ranked.reverse()){
    const causes=(event.requires??[]).map(f=>events.findLast(e=>(e.add??[]).includes(f))?.id).filter(Boolean);
    stack.push({state:transition(state,event),events:[...events,{...event,causes:[...new Set(causes)],score}],used:new Set([...used,key(event)])});
