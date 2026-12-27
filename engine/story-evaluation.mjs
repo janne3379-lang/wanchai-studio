@@ -1,5 +1,5 @@
 import {transition,pendingGoals} from './story-state.mjs';
-export function rankCandidates(state,candidates){
+export function rankCandidates(state,candidates,{preferences=[]}={}){
  const before=pendingGoals(state);
  const ranked=[];
  for(const event of candidates){
@@ -11,8 +11,10 @@ export function rankCandidates(state,candidates){
   const repeat=state.history.slice(-8).filter(e=>e.actor===event.actor&&e.type===event.type&&e.target===event.target).length;
   const urgency=event.type==='rest'&&actor.energy<30?15:0;
   const cost=event.cost??0;
-  const score=progress*30+causal*8+urgency-repeat*12-cost;
-  ranked.push({event,score,reasons:{progress,causal,urgency,repeat,cost}});
+  const preference=preferences.find(p=>p.actor===event.actor&&p.target===event.target&&event.type==='task');
+  const characterBias=Number.isFinite(preference?.weight)?Math.max(-6,Math.min(6,preference.weight)):0;
+  const score=progress*30+causal*8+urgency-repeat*12-cost+characterBias;
+  ranked.push({event,score,reasons:{progress,causal,urgency,repeat,cost,characterBias}});
  }
  return ranked.sort((a,b)=>b.score-a.score||(a.event.id<b.event.id?-1:a.event.id>b.event.id?1:0));
 }
