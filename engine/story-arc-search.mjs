@@ -5,6 +5,8 @@ export function searchStoryArc(initial,{links=[],tasks=[],maxEvents=100,maxState
  if(!Number.isInteger(maxEvents)||maxEvents<1||maxEvents>500||!Number.isInteger(maxStates)||maxStates<1||maxStates>20000)throw Error('INVALID_SEARCH_LIMIT');
  // Backward relevance closure: prerequisite tasks need not be declared final goals.
  const required=new Set(pendingGoals(initial).map(g=>g.fact));
+ // Route prerequisites may be produced by tasks even when absent from final task dependencies.
+ for(const link of links)for(const fact of link.requires??[])if(!initial.facts.includes(fact))required.add(fact);
  let changed=true;
  while(changed){changed=false;for(const t of tasks)if(required.has(t.fact))for(const fact of t.requires??[])if(!required.has(fact)){required.add(fact);changed=true;}}
  const relevant=tasks.filter(t=>required.has(t.fact));
@@ -21,7 +23,7 @@ export function searchStoryArc(initial,{links=[],tasks=[],maxEvents=100,maxState
   if(pendingGoals(state).length<pendingGoals(best.state).length)best=node;
   if(!pendingGoals(state).length)return report(node,'GOALS_REACHED');
   if(events.length>=maxEvents){limited=true;continue;}
-  const ranked=rankCandidates(state,generateCandidates(candidateState(state),{links,tasks:relevant})).filter(x=>(x.event.type==='move'||!used.has(key(x.event))));
+  const ranked=rankCandidates(candidateState(state),generateCandidates(candidateState(state),{links,tasks:relevant})).filter(x=>(x.event.type==='move'||!used.has(key(x.event))));
   for(const {event,score} of ranked.reverse()){
    const causes=(event.requires??[]).map(f=>state.history.findLast(e=>(e.add??[]).includes(f)||(e.remove??[]).includes(f))?.id).filter(Boolean);
    stack.push({state:transition(state,event),events:[...events,{...event,causes:[...new Set(causes)],score}],used:new Set(event.type==='move'?used:[...used,key(event)])});
