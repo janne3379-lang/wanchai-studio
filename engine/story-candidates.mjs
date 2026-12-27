@@ -9,7 +9,7 @@ export function generateCandidates(state,{links=[],tasks=[]}={}){
    const fact='met:'+JSON.stringify([a.id,b.id].sort());
    if(!state.facts.includes(fact))emit(a,'meet',b.id,{add:[fact],cost:2});
   }
-  for(const t of tasks.filter(t=>t.actor===a.id&&t.place===a.place&&state.goals.some(g=>g.actor===a.id&&g.fact===t.fact)&&!state.facts.includes(t.fact)))emit(a,'task',t.fact,{requires:t.requires??[],add:[t.fact],cost:t.cost??5});
+  for(const t of tasks.filter(t=>t.actor===a.id&&t.place===a.place&&state.goals.some(g=>g.actor===a.id&&g.fact===t.fact)&&!state.facts.includes(t.fact)))emit(a,'task',t.fact,{requires:t.requires??[],add:[t.fact],cost:t.cost??5,...(t.emotion&&['평온','긴장','불안','안도','기쁨','안정'].includes(t.emotion)&&Array.isArray(t.emotionRequires)&&t.emotionRequires.length&&t.emotionRequires.every(f=>(t.requires??[]).includes(f)&&state.facts.includes(f))?{emotion:t.emotion,emotionEvidence:t.emotionRequires}: {})});
  }
  return [...new Map(out.map(e=>[e.id,e])).values()];
 }
