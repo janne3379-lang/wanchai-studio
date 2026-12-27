@@ -1,22 +1,31 @@
+const recipes=[
+ {match:/^(귀환|복귀|귀가) 준비$/,steps:m=>[['확인',m[1]+' 일정'],['정리','개인 소지품'],['점검',m[1]+' 준비 상태']],final:m=>m[0]},
+ {match:/^(.+) 인수인계 준비$/,steps:m=>[['확인',m[1]+' 인수인계 대상'],['정리',m[1]+' 관련 기록'],['점검',m[1]+' 인수인계 목록']],final:m=>m[0]},
+ {match:/^(.+) 회의 준비$/,steps:m=>[['확인',m[1]+' 회의 일정'],['정리',m[1]+' 회의 자료'],['점검',m[1]+' 회의 준비 상태']],final:m=>m[0]},
+ {match:/^(.+) 점검 준비$/,steps:m=>[['확인',m[1]+' 점검 범위'],['정리',m[1]+' 점검 목록'],['점검',m[1]+' 점검 준비 상태']],final:m=>m[0]},
+ {match:/^(.+) 보고 준비$/,steps:m=>[['확인',m[1]+' 보고 대상'],['정리',m[1]+' 관련 기록'],['점검',m[1]+' 보고 자료']],final:m=>m[0]}
+];
 export function decomposeStoryGoals(state){
- const tasks=[],goals=[],taskLabels={},taskActions={},unsupported=[];
+ const tasks=[],goals=[],taskLabels={},taskActions={},unsupported=[],plans=[];
  for(const g of state.goals){
+  if(state.facts.includes(g.fact))continue;
   const actor=state.actors.find(a=>a.id===g.actor);
-  if(!actor||!/(귀환|복귀|귀가) 준비$/.test(g.fact)){unsupported.push(g);continue;}
-  const prefix=JSON.stringify([g.actor,g.fact]);
-  const steps=[['확인','귀환 일정'],['정리','개인 소지품'],['점검','귀환 준비 상태']];
+  const recipe=recipes.find(r=>r.match.test(g.fact));
+  if(!actor||!recipe){unsupported.push(g);continue;}
+  const match=g.fact.match(recipe.match),prefix=JSON.stringify([g.actor,g.fact]);
+  const steps=recipe.steps(match);
   let requires=[];
+  const generated=[];
   for(const [id,label] of steps){
    const fact=prefix+':'+id;
    goals.push({actor:g.actor,fact});
    tasks.push({actor:g.actor,place:actor.place,fact,requires,cost:1});
-   taskLabels[fact]=label;
-   taskActions[fact]=id;
+   taskLabels[fact]=label;taskActions[fact]=id;generated.push(fact);
    requires=[fact];
   }
   tasks.push({actor:g.actor,place:actor.place,fact:g.fact,requires,cost:1});
-  taskLabels[g.fact]='귀환 준비';
-  taskActions[g.fact]='완료';
+  taskLabels[g.fact]=recipe.final(match);taskActions[g.fact]='완료';
+  plans.push({actor:g.actor,goal:g.fact,steps:generated,origin:'BOUNDED_RECIPE',semantic:'UNVERIFIED'});
  }
- return {tasks,goals,taskLabels,taskActions,unsupported,status:'PROPOSED',semantic:'UNVERIFIED',officialAdmission:false};
+ return {tasks,goals,taskLabels,taskActions,unsupported,plans,status:'PROPOSED',semantic:'UNVERIFIED',officialAdmission:false};
 }
