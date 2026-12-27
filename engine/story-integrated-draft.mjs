@@ -11,7 +11,7 @@ import {realizeStoryParagraph} from './story-paragraph.mjs';
 import {partitionStoryScenes} from './story-chapter-boundaries.mjs';
 import {inspectStoryClosure} from './story-closure.mjs';
 import {layoutManuscript} from './manuscript-layout.mjs';
-export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false,sceneComposition=false,groundedMotivation=false}){
+export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false,sceneComposition=false,groundedMotivation=false,characterResponse=false}){
  const verified=buildCanonState(canon);
  const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state);
  const initial=decomposition?{...verified.state,goals:[...verified.state.goals,...decomposition.goals]}:verified.state;
@@ -39,7 +39,7 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
   baseSegments.push({...p,beats:result.beats,eventId:event.id});
   state=result.state;
  }
- const interactions=reportPolicy?realizeInteractions(initial,arc.events,baseSegments,{profiles,taskLabels,taskActions,reports:interactionReports,replaceReportedAction}).segments:baseSegments;
+ const interactions=reportPolicy?realizeInteractions(initial,arc.events,baseSegments,{profiles,taskLabels,taskActions,reports:interactionReports,replaceReportedAction,characterResponse}).segments:baseSegments;
  if(reportPolicy)for(const [i,s] of interactions.entries()){trace[i].interactions=s.additions;trace[i].replacedBeatIds=s.replacedBeatIds;trace[i].sentences=trace[i].sentences.filter(x=>!s.replacedBeatIds.includes(x.beatId));}
  const expanded=realizeObservations(initial,arc.events,interactions,{observations:observationSpecs});
  for(const [i,s] of expanded.segments.entries()){
