@@ -1,3 +1,4 @@
+import {composeStoryScenes} from './story-scene-compose.mjs';
 import {realizeInteractions} from './narrative-interaction.mjs';
 import {realizeObservations} from './narrative-observation.mjs';
 import {retrieveEventContext} from './story-corpus-context.mjs';
@@ -10,7 +11,7 @@ import {realizeStoryParagraph} from './story-paragraph.mjs';
 import {partitionStoryScenes} from './story-chapter-boundaries.mjs';
 import {inspectStoryClosure} from './story-closure.mjs';
 import {layoutManuscript} from './manuscript-layout.mjs';
-export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false}){
+export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false,sceneComposition=false}){
  const verified=buildCanonState(canon);
  const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state);
  const initial=decomposition?{...verified.state,goals:[...verified.state.goals,...decomposition.goals]}:verified.state;
@@ -30,7 +31,7 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
   history.push(...p.sentences.map(s=>s.text));
   omitted.push(...p.omitted.map(o=>({...o,eventId:event.id})));
   const corpusEvidence=corpusIndex?retrieveEventContext(corpusIndex,event,{taskLabels,taskActions,exclude:corpusExclude}):[];
-  trace.push({eventId:event.id,sentences:p.sentences,causes:event.causes,corpusEvidence});
+  trace.push({eventId:event.id,place:state.actors.find(a=>a.id===event.actor).place,sentences:p.sentences,causes:event.causes,corpusEvidence});
   const actor=state.actors.find(a=>a.id===event.actor);
   for(const o of observationCatalog)if(o.place===actor.place&&state.facts.includes(o.fact)&&!scheduledFacts.has(o.fact)&&(!observationSpacing||baseSegments.length-lastObservation>=observationSpacing)){observationSpecs.push({...o,eventId:event.id,actor:event.actor});scheduledFacts.add(o.fact);lastObservation=baseSegments.length;}
   const following=arc.events[baseSegments.length+1];
@@ -48,13 +49,15 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
    s.text=(event.actor===prior.actor?'이어서 ':'뒤이어 ')+s.text;
    trace[i].connectorEvidence=prior.id;
   }
-  if(s.text.trim()){paragraphs.push(s.text.trim());scenes.push({event:arc.events[i],text:s.text.trim()});}
+  if(s.text.trim()){paragraphs.push(s.text.trim());scenes.push({event:arc.events[i],place:trace[i].place,text:s.text.trim()});}
  }
  const partition=partitionStoryScenes(scenes);
- const parts=partition.parts.map(part=>part.map(s=>s.text).join('\n\n'));
+ const grouped=sceneComposition?(partition.parts.length?partition.parts:[scenes]).map(part=>composeStoryScenes(part)):null;
+ const parts=partition.parts.map((part,i)=>(grouped?grouped[i]:part).map(s=>s.text).join('\n\n'));
+ const sceneTrace=grouped?.flatMap((part,i)=>part.map(g=>({chapter:i+1,eventIds:g.eventIds,text:g.text})))??[];
  const closure=inspectStoryClosure({parts:partition.parts,initial:verified.state,final:state,arcStatus:arc.status});
  const blocked=omitted.some(o=>['UNSUPPORTED_ACTION','REPEATED_SURFACE'].includes(o.reason));
  const manuscript=layout&&parts.length===11&&!blocked&&arc.status==='GOALS_REACHED'?layoutManuscript({...layout,parts}):null;
- const text=manuscript?.text??paragraphs.join('\n\n');
- return {text,parts,trace,omitted,report:{canonSha256:verified.sha256,canonEvidence:verified.evidence.length,events:arc.events.length,paragraphs:paragraphs.length,observations:expanded.segments.flatMap(s=>s.expansions).length,reports:trace.flatMap(t=>t.interactions??[]).filter(a=>a.kind==='report').length,sentences:history.length,observationSentences:expanded.segments.flatMap(s=>s.expansions).length,uniqueSentences:new Set(history).size,cp:[...text].length,arcStatus:arc.status,goalDecomposition:decomposition,chapterBoundaries:partition.boundaries,partitionStatus:partition.status,closure,structure:manuscript?.result??null,status:blocked?'BLOCKED_REALIZATION':arc.status!=='GOALS_REACHED'?'BLOCKED_PLAN':!manuscript?'BLOCKED_LAYOUT':'CANDIDATE_ONLY',semantic:'UNVERIFIED',officialAdmission:false}};
+ const text=manuscript?.text??(grouped?grouped.flat().map(g=>g.text).join('\n\n'):paragraphs.join('\n\n'));
+ return {text,parts,trace,sceneTrace,omitted,report:{canonSha256:verified.sha256,canonEvidence:verified.evidence.length,events:arc.events.length,paragraphs:grouped?sceneTrace.length:paragraphs.length,eventParagraphs:paragraphs.length,observations:expanded.segments.flatMap(s=>s.expansions).length,reports:trace.flatMap(t=>t.interactions??[]).filter(a=>a.kind==='report').length,sentences:history.length,observationSentences:expanded.segments.flatMap(s=>s.expansions).length,uniqueSentences:new Set(history).size,cp:[...text].length,arcStatus:arc.status,goalDecomposition:decomposition,chapterBoundaries:partition.boundaries,partitionStatus:partition.status,closure,structure:manuscript?.result??null,status:blocked?'BLOCKED_REALIZATION':arc.status!=='GOALS_REACHED'?'BLOCKED_PLAN':!manuscript?'BLOCKED_LAYOUT':'CANDIDATE_ONLY',semantic:'UNVERIFIED',officialAdmission:false}};
 }
