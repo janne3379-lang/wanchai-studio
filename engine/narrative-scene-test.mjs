@@ -242,3 +242,11 @@ const replanned=searchStoryArc(disrupted,{tasks:mt,links:alternative,maxEvents:2
 const impossible=searchStoryArc(disrupted,{tasks:mt,links:ml,maxEvents:15});
 const mc={multiGoals:ma.status==='GOALS_REACHED',cooperation:ma.events.some(e=>e.actor==='서윤'&&e.causes.some(id=>ma.events.some(p=>p.id===id&&p.actor==='지우'))),returnRoute:ma.events.some(e=>e.type==='move'&&e.target==='현관'),replan:replanned.status==='GOALS_REACHED',history:JSON.stringify(replanned.state.history.slice(0,disrupted.history.length))===JSON.stringify(disrupted.history),priorCause:!!first&&replanned.events.some(e=>e.causes.includes(first.id)),noRepeatedRecord:!replanned.events.some(e=>e.target==='record'),blocked:impossible.status==='BLOCKED_NO_PLAN'&&!impossible.state.facts.includes('delivered'),noClosedPassage:replanned.events.every(e=>!e.requires?.includes('passage')),originalUnchanged:multi.history.length===0&&multi.facts.includes('passage')};
 console.log('MULTI_REPLAN_REPORT '+JSON.stringify({checks:mc,initialEvents:ma.events.length,replannedEvents:replanned.events.length,initialStatus:ma.status,replannedStatus:replanned.status,blocked:impossible.status,semantic:'UNVERIFIED'}));
+
+const ri=createStoryState({actors:[{id:'서윤',place:'현관',energy:100,emotion:'평온'}],places:['현관','자료실'],goals:[{actor:'서윤',fact:'done'}]});
+const rt=[{actor:'서윤',place:'현관',fact:'permit',requires:['request'],cost:1},{actor:'서윤',place:'현관',fact:'request',cost:1},{actor:'서윤',place:'자료실',fact:'done',cost:1},{actor:'서윤',place:'현관',fact:'unrelated',cost:1}];
+const rl=[{from:'현관',to:'자료실',requires:['permit']}];
+const ra=searchStoryArc(ri,{tasks:rt,links:rl,maxEvents:8});
+const rb=searchStoryArc(ri,{tasks:rt.filter(t=>t.fact!=='request'),links:rl,maxEvents:8});
+const rc={goal:ra.status==='GOALS_REACHED',routePrerequisites:ra.events.map(e=>e.target).join(',')==='request,permit,자료실,done',causal:ra.events.filter(e=>e.requires?.length).every(e=>e.causes.length>0),irrelevant:!ra.events.some(e=>e.target==='unrelated'),blocked:rb.status==='BLOCKED_NO_PLAN',originalGoals:ra.state.goals.length===1};
+console.log('ROUTE_PREREQUISITE_REPORT '+JSON.stringify({checks:rc,events:ra.events,blocked:rb.status,semantic:'UNVERIFIED'}));
