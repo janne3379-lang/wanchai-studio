@@ -13,7 +13,7 @@ import {inspectStoryClosure} from './story-closure.mjs';
 import {layoutManuscript} from './manuscript-layout.mjs';
 export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false,sceneComposition=false,groundedMotivation=false,characterResponse=false,characterPlanning=false}){
  const verified=buildCanonState(canon);
- const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state);
+ const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state,{dependencies:planning.goalDependencies??[]});
  const initial=decomposition?{...verified.state,goals:[...verified.state.goals,...decomposition.goals]}:verified.state;
  if(decomposition){planning={...planning,tasks:decomposition.tasks};taskLabels={...decomposition.taskLabels,...taskLabels};taskActions={...decomposition.taskActions,...taskActions};}
  if(strictTaskLexicon){taskActions={...taskActions};for(const [fact,label] of Object.entries(taskLabels))if(taskActions[fact]==='완료'&&!/(준비|업무|작업|절차|작성|정리|점검|확인|전달|검토|처리|수리|복구|인수인계|보고)$/.test(label))taskActions[fact]='확인';}
