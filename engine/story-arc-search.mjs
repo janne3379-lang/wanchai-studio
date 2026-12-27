@@ -21,10 +21,10 @@ export function searchStoryArc(initial,{links=[],tasks=[],maxEvents=100,maxState
   if(pendingGoals(state).length<pendingGoals(best.state).length)best=node;
   if(!pendingGoals(state).length)return report(node,'GOALS_REACHED');
   if(events.length>=maxEvents){limited=true;continue;}
-  const ranked=rankCandidates(state,generateCandidates(candidateState(state),{links,tasks:relevant})).filter(x=>!used.has(key(x.event)));
+  const ranked=rankCandidates(state,generateCandidates(candidateState(state),{links,tasks:relevant})).filter(x=>(x.event.type==='move'||!used.has(key(x.event))));
   for(const {event,score} of ranked.reverse()){
-   const causes=(event.requires??[]).map(f=>events.findLast(e=>(e.add??[]).includes(f))?.id).filter(Boolean);
-   stack.push({state:transition(state,event),events:[...events,{...event,causes:[...new Set(causes)],score}],used:new Set([...used,key(event)])});
+   const causes=(event.requires??[]).map(f=>state.history.findLast(e=>(e.add??[]).includes(f)||(e.remove??[]).includes(f))?.id).filter(Boolean);
+   stack.push({state:transition(state,event),events:[...events,{...event,causes:[...new Set(causes)],score}],used:new Set(event.type==='move'?used:[...used,key(event)])});
   }
  }
  return report(best,stack.length||limited?'LIMIT_REACHED':'BLOCKED_NO_PLAN');
