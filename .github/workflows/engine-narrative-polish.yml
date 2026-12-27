@@ -48,3 +48,5 @@ jobs:
 # Quality stage 5 repair: fixed event count predicate diversity
 
 # Evidence-gated composition regression
+
+# Composition repair and independent fixture
