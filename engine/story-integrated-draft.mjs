@@ -30,6 +30,11 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
   dialogueHistory.push(...reactions.filter(r=>r.dialogue));
   const scene={paragraphs:result.beats.map(beat=>({beat,reactions:reactions.filter(r=>r.beatId===beat.id)}))};
   let p=realizeStoryParagraph(scene,{taskLabels,taskActions,factLabels,history});
+  if(event.disruption){
+   const beat=result.beats.find(b=>b.kind==='action');
+   const text=event.disruption.label;
+   p={...p,text,sentences:[{text,beatId:beat.id,sourceBeatIds:[beat.id]}],omitted:p.omitted.filter(o=>o.beatId!==beat.id)};
+  }
   if(event.handoff){
    const beat=result.beats.find(b=>b.kind==='action');
    const text=particle(event.actor,'topic')+' '+event.handoff.listener+'에게 '+particle(event.handoff.sourceFact,'subject')+' 완료되었다고 알렸다.';
@@ -38,7 +43,7 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
   history.push(...p.sentences.map(s=>s.text));
   omitted.push(...p.omitted.map(o=>({...o,eventId:event.id})));
   const corpusEvidence=corpusIndex?retrieveEventContext(corpusIndex,event,{taskLabels,taskActions,exclude:corpusExclude}):[];
-  trace.push({eventId:event.id,handoff:event.handoff??null,emotionEvidence:event.emotionEvidence??[],characterBias:event.characterBias??0,place:state.actors.find(a=>a.id===event.actor).place,sentences:p.sentences,causes:event.causes,corpusEvidence});
+  trace.push({eventId:event.id,handoff:event.handoff??null,disruption:event.disruption??null,emotionEvidence:event.emotionEvidence??[],characterBias:event.characterBias??0,place:state.actors.find(a=>a.id===event.actor).place,sentences:p.sentences,causes:event.causes,corpusEvidence});
   const actor=state.actors.find(a=>a.id===event.actor);
   for(const o of observationCatalog)if(o.place===actor.place&&state.facts.includes(o.fact)&&!scheduledFacts.has(o.fact)&&(!observationSpacing||baseSegments.length-lastObservation>=observationSpacing)){observationSpecs.push({...o,eventId:event.id,actor:event.actor});scheduledFacts.add(o.fact);lastObservation=baseSegments.length;}
   const following=arc.events[baseSegments.length+1];
