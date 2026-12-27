@@ -84,3 +84,5 @@ jobs:
 # Restore contextual return goal compatibility and rerun integration
 
 # Production linked-goal planning regression
+
+# Production information handoff regression
