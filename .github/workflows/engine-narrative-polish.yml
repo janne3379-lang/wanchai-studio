@@ -64,3 +64,5 @@ jobs:
 # Bounded shortest-event planning regression
 
 # Production observation and planning integration
+
+# Production scale and causal composition regression
