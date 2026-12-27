@@ -186,3 +186,9 @@ const forms=improved.text.match(/(?:확인했다|확인해 보았다|확인해 �
 const freq=Object.fromEntries([...new Set(forms)].map(f=>[f,forms.filter(x=>x===f).length]));
 const checksImproved={...longChecks,length:[...improved.text].length>=3000,diversity:Object.keys(freq).length>=4,concentration:Math.max(...Object.values(freq))/Math.max(1,forms.length)<.5,events:improved.segments.length===112,timeConflict:!/(오후 오전|오후 오후|저녁 내일)/.test(improved.text),reportNoDuplicate:li.segments.filter(s=>s.reportedActionBeat).every(s=>{const a=s.additions.find(a=>a.kind==='report');return s.text.split(longOpts.taskLabels[a.fact]).length===2})};
 console.log('LONG_STYLE_REPORT '+JSON.stringify({checks:checksImproved,characters:[...improved.text].length,events:improved.segments.length,freq,text:improved.text,semantic:'UNVERIFIED',fixture:'same 112 scripted events with typed predicates and surface variation'}));
+
+const {composeScene}=await import('./narrative-compose.mjs');
+const composed=composeScene(longEvents,li.segments,lr.paragraphs);
+const composedScene=describeSpace(longInitial,longEvents,composed,features);
+const compositionChecks={length:[...composedScene.text].length>=3000,trace:composed.every((s,i)=>s.sourceEventIds[0]===longEvents[i].id),causal:composed.filter(s=>s.causalEvidence).every(s=>{const e=longEvents.find(e=>e.id===s.eventId),p=longEvents.find(e=>e.id===s.causalEvidence);return e.causes.includes(p.id)&&e.requires.some(f=>p.add.includes(f))}),causalCoverage:composed.filter(s=>s.causalEvidence).length>=90,goals:longInitial.goals.every(g=>composedScene.state.facts.includes(g.fact)),reports:composed.filter(s=>s.reportedActionBeat).length===9,environment:composedScene.segments.flatMap(s=>s.descriptions).length===3};
+console.log('COMPOSITION_REPORT '+JSON.stringify({checks:compositionChecks,characters:[...composedScene.text].length,events:composed.length,causalLinks:composed.filter(s=>s.causalEvidence).length,text:composedScene.text,semantic:'UNVERIFIED'}));
