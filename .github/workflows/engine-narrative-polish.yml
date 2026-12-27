@@ -54,3 +54,5 @@ jobs:
 # State-grounded observation and consequence regression
 
 # Observation integration regression
+
+# Final-goal prerequisite planning regression
