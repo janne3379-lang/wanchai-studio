@@ -1,6 +1,6 @@
 import {transition} from './story-state.mjs';
 import {particle} from './korean-realizer.mjs';
-export function realizeInteractions(initial,events,paragraphs,{profiles=[],taskLabels={},taskActions={},reports=[]}={}){
+export function realizeInteractions(initial,events,paragraphs,{profiles=[],taskLabels={},taskActions={},reports=[],replaceReportedAction=false}={}){
  let state=initial;const segments=[],used=new Set();
  const moods={'안도':'안도했다.','긴장':'긴장했다.','기쁨':'기뻐했다.','불안':'불안해했다.'};
  for(const e of events){
@@ -18,12 +18,14 @@ export function realizeInteractions(initial,events,paragraphs,{profiles=[],taskL
    const endings={확인:['확인했습니다.','확인했어.'],정리:['정리했습니다.','정리했어.'],점검:['점검했습니다.','점검했어.'],완료:['마쳤습니다.','마쳤어.']};
    const line=particle(label,'object')+' '+endings[action][formal?0:1];
    const key=JSON.stringify([e.actor,listener.id,r.fact]);if(used.has(key))continue;used.add(key);
-   additions.push({kind:'report',actor:e.actor,listener:listener.id,fact:r.fact,eventId:e.id,register:formal?'formal':'casual',text:particle(e.actor,'topic')+' '+listener.id+'에게 말했다. “'+line+'”'});
+   const actionBeat=p.beats.find(b=>b.kind==='action'&&b.action==='task'&&b.target===r.fact);
+   additions.push({kind:'report',sourceBeatIds:actionBeat?[actionBeat.id]:[],actor:e.actor,listener:listener.id,fact:r.fact,eventId:e.id,register:formal?'formal':'casual',text:particle(e.actor,'topic')+' '+listener.id+'에게 말했다. “'+line+'”'});
   }
   // Replace the generic emotion sentence only when its exact beat is represented.
   const replaced=new Set(additions.filter(a=>a.kind==='emotion').map(a=>a.beatId));
+  if(replaceReportedAction)for(const a of additions.filter(a=>a.kind==='report'))for(const id of a.sourceBeatIds)replaced.add(id);
   const base=p.sentences.filter(s=>!replaced.has(s.beatId)).map(s=>s.text).join(' ');
-  segments.push({eventId:e.id,additions,text:[base,...additions.map(a=>a.text)].filter(Boolean).join(' ')});
+  segments.push({eventId:e.id,additions,replacedBeatIds:[...replaced],text:[base,...additions.map(a=>a.text)].filter(Boolean).join(' ')});
   state=next;
  }
  return {segments,state,text:segments.map(s=>s.text).join('\n\n')};
