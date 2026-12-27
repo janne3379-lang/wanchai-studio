@@ -5,8 +5,8 @@ const recipes=[
  {match:/^(.+) 점검 준비$/,steps:m=>[['확인',m[1]+' 점검 범위'],['정리',m[1]+' 점검 목록'],['점검',m[1]+' 점검 준비 상태']],final:m=>m[0]},
  {match:/^(.+) 보고 준비$/,steps:m=>[['확인',m[1]+' 보고 대상'],['정리',m[1]+' 관련 기록'],['점검',m[1]+' 보고 자료']],final:m=>m[0]}
 ];
-export function decomposeStoryGoals(state,{dependencies=[]}={}){
- const tasks=[],goals=[],taskLabels={},taskActions={},unsupported=[],plans=[];
+export function decomposeStoryGoals(state,{dependencies=[],requireHandoffs=false}={}){
+ const tasks=[],goals=[],taskLabels={},taskActions={},unsupported=[],plans=[],handoffs=[];
  const known=new Set(state.goals.map(g=>g.fact));
  const edges=new Map();
  for(const d of dependencies){
@@ -24,6 +24,18 @@ export function decomposeStoryGoals(state,{dependencies=[]}={}){
   const match=g.fact.match(recipe.match),prefix=JSON.stringify([g.actor,g.fact]);
   const steps=recipe.steps(match);
   let requires=[...(edges.get(g.fact)??[])];
+  if(requireHandoffs)requires=requires.map(f=>{
+   const sender=state.goals.find(x=>x.fact===f)?.actor;
+   if(!sender||sender===g.actor)return f;
+   const fact='handoff:'+JSON.stringify([sender,g.actor,f]);
+   if(!handoffs.some(h=>h.fact===fact)){
+    handoffs.push({fact,sender,listener:g.actor,sourceFact:f});
+    goals.push({actor:sender,fact});
+    tasks.push({actor:sender,place:actor.place,fact,requires:[f],cost:1,handoff:{listener:g.actor,sourceFact:f}});
+    taskLabels[fact]=f+' 완료 소식';taskActions[fact]='전달';
+   }
+   return fact;
+  });
   const generated=[];
   for(const [id,label] of steps){
    const fact=prefix+':'+id;
@@ -36,5 +48,5 @@ export function decomposeStoryGoals(state,{dependencies=[]}={}){
   taskLabels[g.fact]=recipe.final(match);taskActions[g.fact]='완료';
   plans.push({actor:g.actor,goal:g.fact,steps:generated,requires:edges.get(g.fact)??[],origin:'BOUNDED_RECIPE',semantic:'UNVERIFIED'});
  }
- return {tasks,goals,taskLabels,taskActions,unsupported,plans,status:'PROPOSED',semantic:'UNVERIFIED',officialAdmission:false};
+ return {tasks,goals,taskLabels,taskActions,unsupported,plans,handoffs,status:'PROPOSED',semantic:'UNVERIFIED',officialAdmission:false};
 }
