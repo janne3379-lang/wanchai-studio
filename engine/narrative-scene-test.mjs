@@ -250,3 +250,9 @@ const ra=searchStoryArc(ri,{tasks:rt,links:rl,maxEvents:8});
 const rb=searchStoryArc(ri,{tasks:rt.filter(t=>t.fact!=='request'),links:rl,maxEvents:8});
 const rc={goal:ra.status==='GOALS_REACHED',routePrerequisites:ra.events.map(e=>e.target).join(',')==='request,permit,자료실,done',causal:ra.events.filter(e=>e.requires?.length).every(e=>e.causes.length>0),irrelevant:!ra.events.some(e=>e.target==='unrelated'),blocked:rb.status==='BLOCKED_NO_PLAN',originalGoals:ra.state.goals.length===1};
 console.log('ROUTE_PREREQUISITE_REPORT '+JSON.stringify({checks:rc,events:ra.events,blocked:rb.status,semantic:'UNVERIFIED'}));
+
+const shortest=searchStoryArc(disrupted,{tasks:mt,links:alternative,maxEvents:20,maxStates:10000,strategy:'shortest'});
+const shortBlocked=searchStoryArc(disrupted,{tasks:mt,links:ml,maxEvents:15,strategy:'shortest'});
+const shortLimit=searchStoryArc(disrupted,{tasks:mt,links:alternative,maxEvents:20,maxStates:1,strategy:'shortest'});
+const shortChecks={goals:shortest.status==='GOALS_REACHED',reduction:shortest.events.length<14,minimum:shortest.events.length===7,history:JSON.stringify(shortest.state.history.slice(0,disrupted.history.length))===JSON.stringify(disrupted.history),causal:shortest.events.every(e=>(e.requires??[]).every(f=>disrupted.facts.includes(f)||shortest.events.slice(0,shortest.events.indexOf(e)).some(p=>p.add?.includes(f)))),blocked:shortBlocked.status==='BLOCKED_NO_PLAN',bounded:shortLimit.status==='LIMIT_REACHED'&&shortLimit.explored===1,priorCause:shortest.events.some(e=>e.causes.includes(first.id))};
+console.log('SHORTEST_PLAN_REPORT '+JSON.stringify({checks:shortChecks,events:shortest.events.length,explored:shortest.explored,rankedEvents:replanned.events.length,plan:shortest.events.map(e=>({actor:e.actor,type:e.type,target:e.target})),semantic:'UNVERIFIED'}));
