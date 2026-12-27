@@ -60,3 +60,5 @@ jobs:
 # Cooperative goals and disruption replanning regression
 
 # Route prerequisite regression
+
+# Bounded shortest-event planning regression
