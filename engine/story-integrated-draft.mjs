@@ -1,3 +1,4 @@
+import {particle} from './korean-realizer.mjs';
 import {composeStoryScenes} from './story-scene-compose.mjs';
 import {realizeInteractions} from './narrative-interaction.mjs';
 import {realizeObservations} from './narrative-observation.mjs';
@@ -13,7 +14,7 @@ import {inspectStoryClosure} from './story-closure.mjs';
 import {layoutManuscript} from './manuscript-layout.mjs';
 export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false,sceneComposition=false,groundedMotivation=false,characterResponse=false,characterPlanning=false}){
  const verified=buildCanonState(canon);
- const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state,{dependencies:planning.goalDependencies??[]});
+ const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state,{dependencies:planning.goalDependencies??[],requireHandoffs:planning.requireHandoffs===true});
  const initial=decomposition?{...verified.state,goals:[...verified.state.goals,...decomposition.goals]}:verified.state;
  if(decomposition){planning={...planning,tasks:decomposition.tasks};taskLabels={...decomposition.taskLabels,...taskLabels};taskActions={...decomposition.taskActions,...taskActions};}
  if(strictTaskLexicon){taskActions={...taskActions};for(const [fact,label] of Object.entries(taskLabels))if(taskActions[fact]==='완료'&&!/(준비|업무|작업|절차|작성|정리|점검|확인|전달|검토|처리|수리|복구|인수인계|보고)$/.test(label))taskActions[fact]='확인';}
@@ -28,11 +29,16 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
   const reactions=deriveReactions(result.beats,profiles,{history:dialogueHistory});
   dialogueHistory.push(...reactions.filter(r=>r.dialogue));
   const scene={paragraphs:result.beats.map(beat=>({beat,reactions:reactions.filter(r=>r.beatId===beat.id)}))};
-  const p=realizeStoryParagraph(scene,{taskLabels,taskActions,factLabels,history});
+  let p=realizeStoryParagraph(scene,{taskLabels,taskActions,factLabels,history});
+  if(event.handoff){
+   const beat=result.beats.find(b=>b.kind==='action');
+   const text=particle(event.actor,'topic')+' '+event.handoff.listener+'에게 '+particle(event.handoff.sourceFact,'subject')+' 완료되었다고 알렸다.';
+   p={...p,text,sentences:[{text,beatId:beat.id,sourceBeatIds:[beat.id]}],omitted:p.omitted.filter(o=>o.beatId!==beat.id)};
+  }
   history.push(...p.sentences.map(s=>s.text));
   omitted.push(...p.omitted.map(o=>({...o,eventId:event.id})));
   const corpusEvidence=corpusIndex?retrieveEventContext(corpusIndex,event,{taskLabels,taskActions,exclude:corpusExclude}):[];
-  trace.push({eventId:event.id,emotionEvidence:event.emotionEvidence??[],characterBias:event.characterBias??0,place:state.actors.find(a=>a.id===event.actor).place,sentences:p.sentences,causes:event.causes,corpusEvidence});
+  trace.push({eventId:event.id,handoff:event.handoff??null,emotionEvidence:event.emotionEvidence??[],characterBias:event.characterBias??0,place:state.actors.find(a=>a.id===event.actor).place,sentences:p.sentences,causes:event.causes,corpusEvidence});
   const actor=state.actors.find(a=>a.id===event.actor);
   for(const o of observationCatalog)if(o.place===actor.place&&state.facts.includes(o.fact)&&!scheduledFacts.has(o.fact)&&(!observationSpacing||baseSegments.length-lastObservation>=observationSpacing)){observationSpecs.push({...o,eventId:event.id,actor:event.actor});scheduledFacts.add(o.fact);lastObservation=baseSegments.length;}
   const following=arc.events[baseSegments.length+1];
