@@ -11,7 +11,7 @@ import {realizeStoryParagraph} from './story-paragraph.mjs';
 import {partitionStoryScenes} from './story-chapter-boundaries.mjs';
 import {inspectStoryClosure} from './story-closure.mjs';
 import {layoutManuscript} from './manuscript-layout.mjs';
-export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false,sceneComposition=false}){
+export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabels={},taskActions={},factLabels={},layout,corpusIndex=null,corpusExclude=[],observationCatalog=[],causalComposition=false,reportPolicy=false,observationSpacing=0,replaceReportedAction=false,strictTaskLexicon=false,sceneComposition=false,groundedMotivation=false}){
  const verified=buildCanonState(canon);
  const decomposition=planning.tasks?.length?null:decomposeStoryGoals(verified.state);
  const initial=decomposition?{...verified.state,goals:[...verified.state.goals,...decomposition.goals]}:verified.state;
@@ -31,7 +31,7 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
   history.push(...p.sentences.map(s=>s.text));
   omitted.push(...p.omitted.map(o=>({...o,eventId:event.id})));
   const corpusEvidence=corpusIndex?retrieveEventContext(corpusIndex,event,{taskLabels,taskActions,exclude:corpusExclude}):[];
-  trace.push({eventId:event.id,place:state.actors.find(a=>a.id===event.actor).place,sentences:p.sentences,causes:event.causes,corpusEvidence});
+  trace.push({eventId:event.id,emotionEvidence:event.emotionEvidence??[],place:state.actors.find(a=>a.id===event.actor).place,sentences:p.sentences,causes:event.causes,corpusEvidence});
   const actor=state.actors.find(a=>a.id===event.actor);
   for(const o of observationCatalog)if(o.place===actor.place&&state.facts.includes(o.fact)&&!scheduledFacts.has(o.fact)&&(!observationSpacing||baseSegments.length-lastObservation>=observationSpacing)){observationSpecs.push({...o,eventId:event.id,actor:event.actor});scheduledFacts.add(o.fact);lastObservation=baseSegments.length;}
   const following=arc.events[baseSegments.length+1];
@@ -45,6 +45,14 @@ export function generateIntegratedDraft({canon,planning={},profiles=[],taskLabel
  for(const [i,s] of expanded.segments.entries()){
   trace[i].observations=s.expansions;
   const event=arc.events[i],prior=arc.events[i-1];
+  if(groundedMotivation&&event.type==='task'&&!s.text.includes('“')){
+   const next=arc.events[i+1];
+   if(next?.requires?.includes(event.target)&&next.actor===event.actor&&taskLabels[next.target]&&taskActions[next.target]==='완료'&&/준비$/.test(taskLabels[next.target])){
+    const prefix=taskLabels[next.target]+'를 마치려면 ';
+    const label=taskLabels[event.target];
+    if(label&&taskActions[event.target]==='확인'){const line=prefix+label+' 확인이 필요했다.';s.text=line+' '+s.text;trace[i].motivation={target:next.target,requiredFact:event.target,nextEventId:next.id,text:line};}
+   }
+  }
   if(causalComposition&&prior&&i%5===0&&event.causes?.includes(prior.id)&&s.text.trim()&&!s.text.includes('“')){
    s.text=(event.actor===prior.actor?'이어서 ':'뒤이어 ')+s.text;
    trace[i].connectorEvidence=prior.id;
