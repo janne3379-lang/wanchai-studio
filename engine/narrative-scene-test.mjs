@@ -228,3 +228,17 @@ const pa=searchStoryArc(pi,{tasks:pt,links:pl,maxEvents:10});
 const pb=searchStoryArc(pi,{tasks:pt.filter(t=>t.fact!=='key'),links:pl,maxEvents:10});
 const pc={goal:pa.status==='GOALS_REACHED',prerequisites:pa.events.filter(e=>e.type==='task').map(e=>e.target).join(',')==='key,record,delivered',alternative:pa.events.filter(e=>e.type==='move').map(e=>e.target).join(',')==='복도,자료실',irrelevant:!pa.events.some(e=>e.target==='irrelevant'),blocked:pb.status==='BLOCKED_NO_PLAN'&&!pb.state.facts.includes('delivered'),causal:pa.events.filter(e=>e.requires?.length).every(e=>e.causes.length>0),originalGoals:pa.state.goals.length===1};
 console.log('PREREQUISITE_PLANNING_REPORT '+JSON.stringify({checks:pc,events:pa.events,blocked:pb.status,semantic:'UNVERIFIED',fixture:'unordered supplied action library; prerequisite closure, not open-ended invention'}));
+
+const {transition:advancePlan}=await import('./story-state.mjs');
+const multi=createStoryState({actors:[{id:'서윤',place:'현관',energy:100,emotion:'평온'},{id:'지우',place:'자료실',energy:100,emotion:'평온'}],places:['현관','복도','자료실'],facts:['passage'],goals:[{actor:'서윤',fact:'delivered'},{actor:'지우',fact:'archived'}]});
+const mt=[{actor:'지우',place:'자료실',fact:'record',cost:1},{actor:'서윤',place:'현관',fact:'delivered',requires:['record','verified'],cost:1},{actor:'서윤',place:'복도',fact:'verified',requires:['record'],cost:1},{actor:'지우',place:'자료실',fact:'archived',requires:['delivered'],cost:1}];
+const ml=[{from:'현관',to:'복도',requires:['passage']},{from:'복도',to:'현관',requires:['passage']}];
+const ma=searchStoryArc(multi,{tasks:mt,links:ml,maxEvents:15});
+const first=ma.events.find(e=>e.target==='record');
+const afterRecord=first?advancePlan(multi,first):multi;
+const disrupted=advancePlan(afterRecord,{id:'external-closure',actor:'지우',remove:['passage'],add:['closure'],cost:0});
+const alternative=[...ml,{from:'현관',to:'자료실'},{from:'자료실',to:'복도'},{from:'복도',to:'자료실'},{from:'자료실',to:'현관'}];
+const replanned=searchStoryArc(disrupted,{tasks:mt,links:alternative,maxEvents:20,maxStates:10000});
+const impossible=searchStoryArc(disrupted,{tasks:mt,links:ml,maxEvents:15});
+const mc={multiGoals:ma.status==='GOALS_REACHED',cooperation:ma.events.some(e=>e.actor==='서윤'&&e.causes.some(id=>ma.events.some(p=>p.id===id&&p.actor==='지우'))),returnRoute:ma.events.some(e=>e.type==='move'&&e.target==='현관'),replan:replanned.status==='GOALS_REACHED',history:JSON.stringify(replanned.state.history.slice(0,disrupted.history.length))===JSON.stringify(disrupted.history),priorCause:!!first&&replanned.events.some(e=>e.causes.includes(first.id)),noRepeatedRecord:!replanned.events.some(e=>e.target==='record'),blocked:impossible.status==='BLOCKED_NO_PLAN'&&!impossible.state.facts.includes('delivered'),noClosedPassage:replanned.events.every(e=>!e.requires?.includes('passage')),originalUnchanged:multi.history.length===0&&multi.facts.includes('passage')};
+console.log('MULTI_REPLAN_REPORT '+JSON.stringify({checks:mc,initialEvents:ma.events.length,replannedEvents:replanned.events.length,initialStatus:ma.status,replannedStatus:replanned.status,blocked:impossible.status,semantic:'UNVERIFIED'}));
