@@ -9,6 +9,9 @@ export function searchStoryArc(initial,{links=[],tasks=[],maxEvents=100,maxState
  for(const link of links)for(const fact of link.requires??[])if(!initial.facts.includes(fact))required.add(fact);
  let changed=true;
  while(changed){changed=false;for(const t of tasks)if(required.has(t.fact))for(const fact of t.requires??[])if(!required.has(fact)){required.add(fact);changed=true;}}
+ const obstacles=new Set(disruptions.map(d=>d.fact));
+ for(const t of tasks)if(t.remove?.some(f=>obstacles.has(f)))required.add(t.fact);
+ changed=true;while(changed){changed=false;for(const t of tasks)if(required.has(t.fact))for(const f of t.requires??[])if(!required.has(f)){required.add(f);changed=true;}}
  const relevant=tasks.filter(t=>required.has(t.fact));
  const candidateState=state=>({...state,goals:[...state.goals,...relevant.filter(t=>!state.goals.some(g=>g.actor===t.actor&&g.fact===t.fact)).map(t=>({actor:t.actor,fact:t.fact}))]});
  const key=e=>JSON.stringify([e.actor,e.type,e.target]);
