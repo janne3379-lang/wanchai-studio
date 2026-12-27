@@ -72,3 +72,5 @@ jobs:
 # Production report deduplication and predicate compatibility regression
 
 # Production causal paragraph grouping regression
+
+# Production grounded emotional consequence regression
