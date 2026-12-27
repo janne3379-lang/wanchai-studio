@@ -12,7 +12,7 @@ export function realizeInteractions(initial,events,paragraphs,{profiles=[],taskL
    const profile=profiles.find(x=>x.actor===e.actor);
    const variants={안도:'마음이 한결 놓였다.',긴장:'긴장감이 밀려왔다.',기쁨:'기쁜 마음이 들었다.',불안:'마음이 불안해졌다.'};
    const expressive=characterResponse&&profile?.temperament==='expressive';
-   additions.push({kind:'emotion',actor:e.actor,text:expressive?(after.emotion==='안도'||after.emotion==='불안'?e.actor+'의 '+variants[after.emotion]:particle(e.actor,'topic')+' '+variants[after.emotion]):particle(e.actor,'topic')+' '+moods[after.emotion],beatId:mood.id,eventId:e.id,temperament:profile?.temperament??null});
+   additions.push({kind:'emotion',actor:e.actor,text:expressive?(after.emotion==='안도'||after.emotion==='불안'?e.actor+'의 '+variants[after.emotion]:(after.emotion==='긴장'?e.actor+'에게 ':particle(e.actor,'topic')+' ')+variants[after.emotion]):particle(e.actor,'topic')+' '+moods[after.emotion],beatId:mood.id,eventId:e.id,temperament:profile?.temperament??null});
   }
   for(const r of reports.filter(r=>r.fact&&e.add?.includes(r.fact)&&e.type==='task'&&e.target===r.fact)){
    const listener=next.actors.find(a=>a.id===r.listener&&a.id!==e.actor&&a.place===after.place);
