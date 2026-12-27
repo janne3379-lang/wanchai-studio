@@ -13,6 +13,7 @@ export function realizeObservations(initial,events,segments,{observations=[],res
   for(const r of results){
    if(r.eventId!==e.id||!e.add?.includes(r.fact)||state.facts.includes(r.fact)||!next.facts.includes(r.fact)||seen.has(r.fact)||!r.object)continue;
    if(!['열렸다','닫혔다','정리되었다','복구되었다','완료되었다'].includes(r.property))continue;
+   if(r.redundantWithAction===true){seen.add(r.fact);continue;}
    additions.push({kind:'result',fact:r.fact,eventId:e.id,text:particle(r.object,'subject')+' '+r.property+'.'});seen.add(r.fact);
   }
   out.push({...s,expansions:additions,text:[...additions.filter(a=>a.kind==='observation').map(a=>a.text),s.text,...additions.filter(a=>a.kind==='result').map(a=>a.text)].join(' ')});
